@@ -30,16 +30,13 @@ optimistic by construction: the system was tuned on them.
 |---|---|
 | Retrieval: right paragraph in the top 5 (hybrid search) | **83.8%** (95% CI 72-94%), MRR@5 0.69 |
 | Retrieval: vector only / keyword only | 85.0% / 67.5% |
-| Answerable questions answered* | **95.7%** (22 of 23) |
-| Answers citing a correct supporting paragraph* | **100%** (22 of 22) |
-| Out-of-scope questions declined ("not covered")* | **100%** (10 of 10) |
-| Declines that were right to decline* | 90.9% (10 of 11) |
-| Answer time, median / 95th percentile* | 0.9 s / 1.3 s (Gemini Flash-Lite, free tier) |
+| Answerable questions answered | **92.5%** (37 of 40) |
+| Answers citing a correct supporting paragraph | **91.9%** (34 of 37) |
+| Out-of-scope questions declined ("not covered") | **100%** (7 of 7) |
+| Declines that were right to decline | 70% (7 of 10: three answerable questions were declined) |
+| Answer time, median / 95th percentile | 1.0 s / 1.9 s (Gemini Flash-Lite, free tier) |
 | Cost | $0 (free LLM tiers; local ONNX embeddings) |
 | API memory in production | ~280 MB (fits Render's free 512 MB) |
-
-\* Answer rows are from the earlier 33-question run, when only the KYC direction was
-indexed; they'll be replaced by the 47-question run.
 
 **Held-out test:** pending. Half the held-out questions are written blind by the project owner,
 half by Claude from the document text; it runs once, on a committed version, and results will
