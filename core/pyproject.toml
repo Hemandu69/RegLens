@@ -9,9 +9,16 @@ dependencies = [
     "alembic>=1.14",
     "psycopg[binary]>=3.2",
     "pgvector>=0.3.6",
-    "sentence-transformers>=3.3",  # local embeddings + cross-encoder re-ranker (CPU)
-    "torch>=2.5",  # CPU-only build, see [tool.uv.sources] in the root pyproject
     "httpx>=0.28",  # LLM providers, email (Resend)
+    # Local embeddings + re-ranker through ONNX Runtime: fits a 512 MB free host.
+    "fastembed>=0.7",
+]
+
+[project.optional-dependencies]
+# MODEL_BACKEND=torch: the same models through PyTorch (about 600 MB). For comparisons.
+torch = [
+    "sentence-transformers>=3.3",
+    "torch>=2.5",  # CPU-only build, see [tool.uv.sources] in the root pyproject
 ]
 
 [build-system]

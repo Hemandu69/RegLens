@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://reglens:reglens@127.0.0.1:5432/reglens"
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # "onnx" (default): the same BGE models through ONNX Runtime (fastembed), about 300 MB,
+    # which fits a 512 MB free host. "torch": sentence-transformers, needs the optional
+    # `torch` extra (uv sync --extra torch) and about 600 MB.
+    model_backend: str = "onnx"
     reranker_model: str = "BAAI/bge-reranker-base"
     # Off by default: on the 20-question dev set (28 Nov 2026) it added no Recall@5 and cost
     # ~5 s per question on CPU. Re-measure on the full test set before turning it on.
