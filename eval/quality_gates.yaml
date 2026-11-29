@@ -1,0 +1,32 @@
+# Quality gates. Reviewed by a person: change a number only with a reason in the commit.
+#
+# Each metric has the baseline measured on the dev split, a hard minimum, and how far below
+# the baseline it may drop. A metric fails if it is under `min` OR more than `max_drop`
+# below `baseline`. With 40 answerable dev questions one question is 2.5 points, so drops
+# smaller than that are noise.
+#
+# retrieval: deterministic (same index + same model => same result). BLOCKS merges.
+# answers:   LLM-judged, varies run to run and with free-tier availability. Reported
+#            nightly, never blocks.
+#
+# Retrieval baselines measured 29 Nov 2026 on the dev split (47 questions, 40 answerable) with
+# four directions indexed (KYC, digital lending, payment aggregators, PPIs), ONNX
+# bge-small-en-v1.5, full-text weight 0.3 in the rank merge.
+
+split: dev
+
+retrieval:
+  blocking: true
+  metrics:
+    hybrid.recall@5:        {baseline: 0.838, min: 0.80, max_drop: 0.05}
+    hybrid.mrr@5:           {baseline: 0.693, min: 0.65, max_drop: 0.06}
+    hybrid.strict_recall@5: {baseline: 0.838, min: 0.75, max_drop: 0.05}
+    vector.recall@5:        {baseline: 0.850, min: 0.80, max_drop: 0.05}
+
+answers:
+  blocking: false
+  metrics:
+    citation_hit_rate:    {baseline: 1.00, min: 0.90, max_drop: 0.10}
+    answered_rate:        {baseline: 0.957, min: 0.85, max_drop: 0.10}
+    abstention_recall:    {baseline: 1.00, min: 0.80, max_drop: 0.20}
+    abstention_precision: {baseline: 0.91, min: 0.80, max_drop: 0.15}

@@ -22,12 +22,14 @@ Free tiers rate-limit, so questions are spaced out (--delay).
 """
 
 import argparse
+import json
 import logging
 import os
 import statistics
 import time
 from collections import Counter
 from datetime import date
+from pathlib import Path
 
 from sqlalchemy.orm import sessionmaker
 
@@ -53,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         "--provider", default="", help='one free model, e.g. "gemini:gemini-3.5-flash-lite"'
     )
     p.add_argument("--no-save", action="store_true")
+    p.add_argument("--json-out", help="also write the metrics to this file (for the CI gate)")
     args = p.parse_args(argv)
 
     if args.provider:
@@ -131,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {k:<22} {v:.3f}" if isinstance(v, float) else f"  {k:<22} {v}")
     if unavailable:
         print(f"\n{unavailable} questions hit quota/errors: metrics are incomplete.")
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     if not args.no_save:
         with factory.begin() as s:
             s.add(

@@ -188,3 +188,33 @@ def test_hybrid_rerank_and_paragraph_dedupe(factory: sessionmaker[Session]) -> N
     assert len([h for h in res.hits if h.para_no == "18"]) == 1  # two chunks, one citation
     assert res.hits[0].rerank_score is not None
     assert {"embed_query", "vector", "fulltext", "rerank"} <= set(res.timings_ms)
+
+
+def test_amending_circular_folded_into_a_direction_is_not_searched(
+    factory: sessionmaker[Session],
+) -> None:
+    from reglens_core.db.models import Amendment
+
+    with factory.begin() as s:
+        md = _doc(s)
+        _add(s, md, "38", "Periodic updation of KYC at least once in every two years.")
+        circ = _doc(s, title="Amendment to the KYC Direction", doc_type="notification")
+        _add(s, circ, "2", "In paragraph 38 periodic updation of KYC shall be substituted.")
+        other = _doc(s, title="Standalone KYC circular", doc_type="circular")
+        _add(s, other, "1", "Periodic updation of KYC for dormant accounts.")
+        rejected = _doc(s, title="Wrongly linked circular", doc_type="circular")
+        _add(s, rejected, "1", "Periodic updation of KYC for wallets.")
+        for src, status in ((circ, "approved"), (rejected, "rejected")):
+            s.add(
+                Amendment(
+                    origin="footnote", source_document_id=src.id, target_document_id=md.id,
+                    target_para_no="38", action="substitute", status=status,
+                    extracted_by="rule", fingerprint=uuid.uuid4().hex,
+                )
+            )  # fmt: skip
+        _refresh(s)
+    with factory() as s:
+        hits = retrieve(s, "periodic updation of KYC", EMB, mode="hybrid", top_k=10).hits
+    titles = {h.document_title for h in hits}
+    assert "Amendment to the KYC Direction" not in titles  # folded into the direction
+    assert {"KYC Directions", "Standalone KYC circular", "Wrongly linked circular"} <= titles

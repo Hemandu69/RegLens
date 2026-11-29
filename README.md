@@ -1,14 +1,87 @@
 # RegLens
 
-RBI regulation tracker and research assistant for fintech teams. It imports RBI publications
-daily, splits them into numbered paragraphs, tracks amendments and versions with effective
-dates, and answers questions with paragraph-level citations (or says "not covered").
+RBI regulation tracker and research assistant for Indian fintech compliance teams. It imports
+RBI publications every day, splits them into numbered paragraphs, keeps every version of a
+paragraph with its effective dates, and answers questions with a citation to the exact
+paragraph on every claim, or says "not covered" instead of guessing.
 
 > **RegLens is a research assistant, not legal advice.** Always check the official RBI source.
 
-MVP coverage: KYC, digital lending, payment aggregators / gateways, prepaid payment instruments.
-Sources are listed in [DATA.md](DATA.md). Free hosting (and the free-tier traps to avoid) is in
-[DEPLOY.md](DEPLOY.md).
+**Live:** [reg-lens-mu.vercel.app](https://reg-lens-mu.vercel.app) (the free API sleeps when
+idle, so the first question after a quiet spell takes about a minute).
+
+**Coverage today:** four RBI directions, 1,376 numbered paragraphs in force:
+
+- KYC Master Direction (2016, updated to 14 Aug 2025) with its amending circulars, 142
+  reviewed changes
+- Digital Lending Directions, 2025
+- Regulation of Payment Aggregators Directions, 2025 (updated to 11 Nov 2026)
+- Master Directions on Prepaid Payment Instruments, 2021 (updated to 30 Sep 2026)
+
+Anything outside them gets "not covered". Sources are listed in [DATA.md](DATA.md).
+
+## Results
+
+Measured 29 Nov 2026 on the **dev** set: 47 questions written while building the system
+(40 answerable across the four directions, 7 deliberately out of scope). Dev numbers are
+optimistic by construction: the system was tuned on them.
+
+| What | Result |
+|---|---|
+| Retrieval: right paragraph in the top 5 (hybrid search) | **83.8%** (95% CI 72-94%), MRR@5 0.69 |
+| Retrieval: vector only / keyword only | 85.0% / 67.5% |
+| Answerable questions answered* | **95.7%** (22 of 23) |
+| Answers citing a correct supporting paragraph* | **100%** (22 of 22) |
+| Out-of-scope questions declined ("not covered")* | **100%** (10 of 10) |
+| Declines that were right to decline* | 90.9% (10 of 11) |
+| Answer time, median / 95th percentile* | 0.9 s / 1.3 s (Gemini Flash-Lite, free tier) |
+| Cost | $0 (free LLM tiers; local ONNX embeddings) |
+| API memory in production | ~280 MB (fits Render's free 512 MB) |
+
+\* Answer rows are from the earlier 33-question run, when only the KYC direction was
+indexed; they'll be replaced by the 47-question run.
+
+**Held-out test:** pending. Half the held-out questions are written blind by the project owner,
+half by Claude from the document text; it runs once, on a committed version, and results will
+be reported here split by author (`uv run python -m reglens_eval.heldout`).
+
+Also measured:
+
+- **Amendment links** found automatically in amending circulars, against the direction's own
+  footnotes: 65% precision / 42% recall on the right paragraph branch (30% / 13% exact). This
+  is why every link goes through a human review queue before it changes a version.
+- **Obligations:** 617 extracted from the four directions (178 of the KYC ones shortened by an
+  LLM that must quote its source and keep every number). All are waiting for review; precision
+  against hand labels isn't measured yet.
+
+What moved the numbers (all on dev, so treat as tuning notes):
+
+- Hybrid search (vectors + BM25-style full text, merged with Reciprocal Rank Fusion) beats
+  keyword-only by 17 points.
+- A cross-encoder re-ranker added no recall for about 5 s per question, so it's off.
+- Running the embedding model through ONNX instead of PyTorch gave identical results at half
+  the memory.
+- Not searching amending circulars whose changes are already in the consolidated direction
+  lifted hybrid Recall@5 from 82.6% to 87.0% (KYC only).
+- Adding three more directions made keyword matches noisier ("account", "limit", "KYC" are
+  everywhere): giving full text 0.3 of the vector list's weight in the rank merge took hybrid
+  from 78.8% back to 86.5% on that 26-question set.
+
+Every pull request that touches search, answering, parsing or the eval files runs a quality
+gate ([eval/quality_gates.yaml](eval/quality_gates.yaml)): retrieval scores block the merge if
+they fall; answer scores are measured nightly and reported.
+
+## How an answer is made
+
+1. **Filter** to paragraphs in force on the chosen date, for the chosen business type.
+   Superseded text is never a candidate.
+2. **Search** two ways (pgvector embeddings for meaning, Postgres full text for exact terms like
+   "V-CIP" or reference numbers) and merge the rankings.
+3. **Decline early** when nothing is close enough (similarity threshold tuned on dev).
+4. **Answer** with a free LLM that must return JSON claims, each citing source labels. Every
+   cited label must be a retrieved paragraph, every number in a claim must appear in its source,
+   or the answer is retried once and then refused.
+5. **Show** the cited paragraphs, their dates, any later amendments, and a link to rbi.org.in.
 
 ## Layout
 
@@ -19,7 +92,7 @@ Sources are listed in [DATA.md](DATA.md). Free hosting (and the free-tier traps 
 | `api/` | FastAPI backend (retrieval, answering, tracker) |
 | `ingest/` | Polite RBI scraper, PDF/HTML parsing, amendment extraction |
 | `eval/` | Test set, retrieval/answer metrics, CI quality gate |
-| `infra/` | Docker Compose (Postgres + pgvector) |
+| `infra/` | Docker Compose (local Postgres + pgvector), production Dockerfile and compose |
 | `data/raw/` | Downloaded files (gitignored) |
 
 ## Local setup

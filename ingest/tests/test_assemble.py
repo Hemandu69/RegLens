@@ -119,3 +119,25 @@ def test_front_matter_and_caps_headings_are_not_paragraphs() -> None:
     out = numbers([H("RBI/DBR/2015-16/18"), H("February 25, 2016"), T("INTRODUCTION"),
                    T("In order to prevent ...")])  # fmt: skip
     assert out == ["preamble-p1"]
+
+
+def test_document_without_chapters_keeps_official_numbers() -> None:
+    # e.g. the PPI master directions: a covering letter, then 1.1 ... 19.2 with no CHAPTER.
+    blocks = [T("RBI/DPSS/2021-22/82"), H("1. Introduction"), T("1.1 In exercise of powers"),
+              T("1.2 Short title"), T("(a) These Directions shall be called"), H("7. Limits"),
+              T("7.2 Loading limit")]  # fmt: skip
+    out = numbers(blocks)
+    assert "1.1" in out and "1.2(a)" in out and "7.2" in out
+    assert not any(n.startswith("preamble-") and n[9:10].isdigit() for n in out)
+
+
+def test_numbers_before_a_chapter_are_still_preamble() -> None:
+    out = numbers([T("2. These Directions are issued under the Act"), H("CHAPTER I X"),
+                   T("2. Applicability")])  # fmt: skip
+    assert out == ["preamble-2", "2"]
+
+
+def test_annex_alone_does_not_turn_the_body_into_preamble() -> None:
+    out = numbers([H("1. Introduction"), T("1.1 Scope"), T("7.2 Loading limit"),
+                   H("Annex I"), T("1. Form of declaration")])  # fmt: skip
+    assert out == ["1.1", "7.2", "Annex I-1"]

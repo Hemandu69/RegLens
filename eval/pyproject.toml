@@ -3,7 +3,10 @@ name = "reglens-eval"
 version = "0.1.0"
 description = "RegLens evaluation: test set, retrieval and answer metrics, quality gate"
 requires-python = ">=3.12"
-dependencies = ["reglens-core"]
+dependencies = [
+    "reglens-core",
+    "pyyaml>=6",  # eval/quality_gates.yaml
+]
 
 [build-system]
 requires = ["hatchling"]

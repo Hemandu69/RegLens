@@ -6,13 +6,51 @@ import { Answer } from "@/components/Answer";
 import { Seal } from "@/components/Guilloche";
 import { LensMascot, TiedFile } from "@/components/Illustrations";
 import { todayIso } from "@/lib/format";
-import { BUSINESS_TYPES, type AskResult } from "@/lib/types";
+import { BUSINESS_TYPES, type AskResult, type BusinessType } from "@/lib/types";
 
-const EXAMPLES = [
-  "How long must customer identification records be kept?",
-  "What is the maximum balance in a small account?",
-  "Can a foreign student open an NRO account with just a passport?",
-  "What does V-CIP mean?",
+// Suggested questions by topic. Choosing one also sets "Your business", so the answer is
+// filtered to the rules that bind that kind of entity.
+const TOPICS: { id: string; label: string; business: BusinessType | ""; questions: string[] }[] = [
+  {
+    id: "kyc",
+    label: "KYC",
+    business: "",
+    questions: [
+      "How long must customer identification records be kept?",
+      "What is the maximum balance in a small account?",
+      "What does V-CIP mean?",
+    ],
+  },
+  {
+    id: "lending",
+    label: "Digital lending",
+    business: "digital_lender",
+    questions: [
+      "What is the cooling-off period for a digital loan?",
+      "Can a digital loan be paid into the lending service provider's account?",
+      "Where must digital lending data be stored?",
+    ],
+  },
+  {
+    id: "pa",
+    label: "Payment aggregators",
+    business: "payment_aggregator",
+    questions: [
+      "What net worth does a payment aggregator need?",
+      "Does a bank need RBI authorisation to act as a payment aggregator?",
+      "What is the per-transaction limit for cross-border payment aggregators?",
+    ],
+  },
+  {
+    id: "ppi",
+    label: "Wallets (PPIs)",
+    business: "ppi_issuer",
+    questions: [
+      "How much can be loaded into a small PPI each month?",
+      "What is the maximum value of a gift card PPI?",
+      "Can cash be withdrawn from a small PPI?",
+    ],
+  },
 ];
 
 type State =
@@ -79,12 +117,14 @@ export function AskPanel() {
   const [picked, setPicked] = useState("");
   const asOf = picked || today;
   const [business, setBusiness] = useState("");
+  const [topic, setTopic] = useState(TOPICS[0].id);
+  const current = TOPICS.find((t) => t.id === topic) ?? TOPICS[0];
   const [state, setState] = useState<State>({ kind: "idle" });
   const resultRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const placeholder = useTypedPlaceholder(!focused && question === "" && state.kind !== "asking");
 
-  async function ask(text: string) {
+  async function ask(text: string, businessType: string = business) {
     const q = text.trim();
     if (q.length < 3) return;
     setState({ kind: "asking", question: q });
@@ -95,7 +135,7 @@ export function AskPanel() {
         body: JSON.stringify({
           question: q,
           as_of: asOf && asOf !== today ? asOf : null,
-          business_type: business || null,
+          business_type: businessType || null,
         }),
       });
       const data = await res.json();
@@ -184,20 +224,40 @@ export function AskPanel() {
           </div>
         </form>
 
-        <div className="mt-5 flex max-w-3xl flex-wrap gap-2" aria-label="Example questions">
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              onClick={() => {
-                setQuestion(ex);
-                void ask(ex);
-              }}
-              className="rounded-full border border-ink/15 bg-paper/80 px-3.5 py-1.5 text-left text-sm text-ink-soft transition-colors hover:border-guilloche hover:text-ink"
-            >
-              {ex}
-            </button>
-          ))}
+        <div className="mt-6 max-w-3xl">
+          <div role="tablist" aria-label="Suggested questions by topic" className="flex flex-wrap gap-1.5">
+            {TOPICS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={topic === t.id}
+                aria-controls="suggested"
+                onClick={() => setTopic(t.id)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                  topic === t.id ? "bg-ink text-paper" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div id="suggested" role="tabpanel" className="mt-3 flex flex-wrap gap-2" aria-label="Suggested questions">
+            {current.questions.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setQuestion(ex);
+                  setBusiness(current.business);
+                  void ask(ex, current.business);
+                }}
+                className="rounded-full border border-ink/15 bg-paper/80 px-3.5 py-1.5 text-left text-sm text-ink-soft transition-colors hover:border-guilloche hover:text-ink"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 

@@ -4,7 +4,8 @@ Why each step (the interview version):
 
 1. Filter first. A paragraph only counts if it was in force on the as-of date
    (effective_from <= as_of < effective_to), its document isn't withdrawn, and it matches the
-   topic / business type. Superseded text is never a candidate (hard rule 2).
+   topic / business type. Superseded text is never a candidate (hard rule 2). Amending
+   circulars already folded into a consolidated direction aren't searched (see _filtered).
 2. Two searches, because they fail differently:
    - Vectors (bge-small, cosine) match meaning: "cooling-off period" ~ "look-up period".
    - Full-text (Postgres tsvector) matches exact terms embeddings blur: "V-CIP", "FLDG",
@@ -28,15 +29,24 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import Select, and_, func, literal_column, or_, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from reglens_core.db.models import Chunk, Document, Paragraph
+from reglens_core.db.models import Amendment, Chunk, Document, Paragraph
+from reglens_core.db.vocab import DocumentType
 from reglens_core.retrieval.chunking import index_version
 from reglens_core.retrieval.models import Embedder, Reranker
 
 RRF_K = 60
+# Full text's share in the merge. Equal weights (1.0) were best with one direction indexed;
+# with four (KYC, digital lending, payment aggregators, PPIs) shared words like "account",
+# "limit" and "KYC" made keyword ranks noisy, and 0.3 scored best on the dev split
+# (hybrid Recall@5 78.8% -> 86.5%, 29 Nov 2026). Full text still decides ties and finds exact
+# terms such as "V-CIP" that the vectors miss. Tuned on dev only.
+FTS_WEIGHT = 0.3
 CANDIDATES_PER_LIST = 50
 RERANK_POOL = 30
+CONSOLIDATED = (DocumentType.MASTER_DIRECTION.value, DocumentType.MASTER_CIRCULAR.value)
+Target = aliased(Document)
 
 
 @dataclass(frozen=True)
@@ -88,6 +98,18 @@ def _filtered(q: Select, f: Filters) -> Select:  # type: ignore[type-arg]
         Paragraph.effective_from <= f.as_of,
         or_(Paragraph.effective_to.is_(None), Paragraph.effective_to > f.as_of),
         or_(Document.withdrawn_on.is_(None), Document.withdrawn_on > f.as_of),
+        # An amending circular whose changes are linked into a consolidated direction is
+        # not searched: the direction's own versioned paragraphs carry those changes (with
+        # dates), and the circular's "in paragraph 38, the following shall be substituted"
+        # wording only crowds them out. It stays in the source viewer and version history.
+        ~select(Amendment.id)
+        .join(Target, Target.id == Amendment.target_document_id)
+        .where(
+            Amendment.source_document_id == Document.id,
+            Amendment.status != "rejected",
+            Target.doc_type.in_(CONSOLIDATED),
+        )
+        .exists(),
     ]
     if f.topics:
         conds.append(Document.topics.overlap(list(f.topics)))
@@ -176,11 +198,14 @@ def fulltext_search(s: Session, query: str, f: Filters, k: int) -> list[int]:
     return [cid for cid in ranked if cid in allowed][:k]
 
 
-def rrf(ranked_lists: list[list[int]], k: int = RRF_K) -> dict[int, float]:
+def rrf(
+    ranked_lists: list[list[int]], k: int = RRF_K, weights: list[float] | None = None
+) -> dict[int, float]:
     scores: dict[int, float] = {}
-    for ranked in ranked_lists:
+    for i, ranked in enumerate(ranked_lists):
+        weight = weights[i] if weights else 1.0
         for rank, item in enumerate(ranked, start=1):
-            scores[item] = scores.get(item, 0.0) + 1.0 / (k + rank)
+            scores[item] = scores.get(item, 0.0) + weight / (k + rank)
     return scores
 
 
@@ -270,7 +295,8 @@ def retrieve(
     if mode in ("fts", "hybrid"):
         fts_ids = timed("fulltext", lambda: fulltext_search(s, query, f, CANDIDATES_PER_LIST))
 
-    fused = rrf([ids for ids in (vec_ids, fts_ids) if ids])
+    lists = [(ids, w) for ids, w in ((vec_ids, 1.0), (fts_ids, FTS_WEIGHT)) if ids]
+    fused = rrf([ids for ids, _ in lists], weights=[w for _, w in lists])
     order = sorted(fused, key=lambda cid: -fused[cid])
     pool = order[: RERANK_POOL if reranker else top_k]
     hits_by_id = _load_hits(s, pool)

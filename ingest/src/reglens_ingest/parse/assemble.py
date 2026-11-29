@@ -101,6 +101,8 @@ class Assembler:
             if missing:
                 self.warnings.append(f"{p.para_no}: footnote(s) not found: {missing}")
             kept.append(p)
+        if not self.seen_structural:
+            _drop_preamble_prefix(kept)
         for i, p in enumerate(kept):
             p.position = i
         return ParseOutput(kept, self.warnings)
@@ -113,7 +115,10 @@ class Assembler:
             return
         if s := parse_structural(text):
             self.started = True
-            self.seen_structural = True
+            # Only a CHAPTER or Part ends a preamble. Annexes number themselves ("Annex I-2"),
+            # so a document with annexes but no chapters keeps its body numbers as they are.
+            if s.kind in ("chapter", "part"):
+                self.seen_structural = True
             self.stack.clear()
             self.list_floors.clear()
             self.subheading = None
@@ -293,6 +298,22 @@ class Assembler:
             return para_no
         self.warnings.append(f"duplicate paragraph number {para_no!r} (stored as #{n})")
         return f"{para_no}#{n}"
+
+
+def _drop_preamble_prefix(paragraphs: list[ParsedParagraph]) -> None:
+    """A document with no CHAPTER / Part / Annex heading at all (e.g. the PPI master
+    directions, numbered 1.1 ... 19.2 throughout) has no preamble to tell apart: its
+    numbers are the official ones. "preamble-7.2" becomes "7.2"; front matter without a
+    number ("preamble-p1") keeps its name. Clashes get the usual "#2" suffix, in order."""
+    used: dict[str, int] = {}
+    for p in paragraphs:
+        name = p.para_no
+        if name.startswith("preamble-") and name[len("preamble-") :][:1].isdigit():
+            name = name[len("preamble-") :]
+        base = name.split("#", 1)[0]
+        n = used.get(base, 0) + 1
+        used[base] = n
+        p.para_no = base if n == 1 else f"{base}#{n}"
 
 
 def _looks_like_heading(text: str) -> bool:

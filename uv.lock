@@ -2016,11 +2016,15 @@ name = "reglens-eval"
 version = "0.1.0"
 source = { editable = "eval" }
 dependencies = [
+    { name = "pyyaml" },
     { name = "reglens-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "reglens-core", editable = "core" }]
+requires-dist = [
+    { name = "pyyaml", specifier = ">=6" },
+    { name = "reglens-core", editable = "core" },
+]
 
 [[package]]
 name = "reglens-ingest"

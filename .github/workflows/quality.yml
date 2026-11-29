@@ -1,0 +1,76 @@
+# Quality gate (plan D4). Thresholds: eval/quality_gates.yaml.
+#
+# retrieval-gate: deterministic, BLOCKS. Runs when search, answering, parsing or eval files
+#   change. Reads the Neon index (read-only) through the DATABASE_URL secret, because the
+#   RBI source files aren't in the repository.
+# answers-report: LLM-judged, nightly, never blocks. Uses the free LLM keys if they are set
+#   as repository secrets; skipped otherwise.
+name: Quality gate
+
+on:
+  pull_request:
+    paths:
+      - "core/src/reglens_core/retrieval/**"
+      - "core/src/reglens_core/answering/**"
+      - "ingest/src/reglens_ingest/parse/**"
+      - "eval/**"
+      - "uv.lock"
+  push:
+    branches: [main]
+    paths:
+      - "core/src/reglens_core/retrieval/**"
+      - "core/src/reglens_core/answering/**"
+      - "ingest/src/reglens_ingest/parse/**"
+      - "eval/**"
+      - "uv.lock"
+  schedule:
+    - cron: "30 21 * * *" # 03:00 IST nightly: answer report
+  workflow_dispatch:
+
+jobs:
+  retrieval-gate:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip without database access (forks)
+        if: env.DATABASE_URL == ''
+        run: echo "::notice::No DATABASE_URL secret, so the retrieval gate was skipped."
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != ''
+        with:
+          enable-cache: true
+      - if: env.DATABASE_URL != ''
+        run: uv sync --locked --no-dev --package reglens-eval
+      - name: Retrieval gate (dev split)
+        if: env.DATABASE_URL != ''
+        run: uv run --no-sync python -m reglens_eval.gate retrieval
+
+  answers-report:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LLM_CHAIN: ${{ secrets.LLM_CHAIN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --no-dev --package reglens-eval
+      - name: Answer the dev questions with the free LLMs
+        if: env.DATABASE_URL != '' && (env.GEMINI_API_KEY != '' || env.GROQ_API_KEY != '' || env.OPENROUTER_API_KEY != '')
+        run: uv run --no-sync python -m reglens_eval.answer_eval --split dev --no-save --json-out answer-metrics.json
+      - name: Report against the gates
+        if: always()
+        run: uv run --no-sync python -m reglens_eval.gate answers --from answer-metrics.json
