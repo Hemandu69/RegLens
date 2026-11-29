@@ -88,3 +88,25 @@ on rbi.org.in.
 
 Ground truth for amendment extraction. One entry per amended paragraph:
 `<target doc> para <n>  <-  <amending doc> (<action>, effective <date>)`.
+
+## Obligations
+
+Who must do what, by when, under which paragraph. Extracted only from consolidated texts
+(master directions and master circulars): an amending circular's duties reach the
+consolidated text once its amendment is approved, so reading it too would queue duplicates.
+
+1. `reglens-ingest obligations extract DOC [--llm]`: the rules pick sentences that bind
+   someone ("shall", "must", "is required to"), skip definitions and duties of government
+   bodies, and guess the actor and any deadline ("within 30 days", "at least once in every
+   two years"). With `--llm` a free model rewrites each into one short tracker line; the
+   rewrite is dropped (rule wording kept) unless it quotes the paragraph word for word and
+   keeps every number.
+2. Everything is `pending_review`. `obligations list`, then `approve`, `edit` (actor, action,
+   deadline, applies_to) or `reject --note`. Only approved obligations reach trackers.
+3. `--redo` replaces only unreviewed ones; decisions are never re-proposed.
+4. When a paragraph is later amended, its obligation stays attached to the version it was
+   checked against and the tracker flags "paragraph amended since" with a link to the new
+   wording.
+
+The daily worker runs step 1 (rules only, unless `WORKER_USE_LLM=true`) for newly parsed
+consolidated documents.

@@ -6,7 +6,9 @@
 - POST /orgs                  create an organisation; the creator becomes its admin
 - POST /orgs/join             join with an invite code (as member)
 - GET  /orgs/{id}             organisation detail; members; invite code (admins only)
+- PATCH /orgs/{id}            admins set the business types (they filter tracker and digest)
 - POST /orgs/{id}/invite      admins rotate the invite code
+- PUT  /me/digest             turn the weekly digest email on or off
 - GET  /orgs/{id}/history     the organisation's questions and answers (row-level security)
 """
 
@@ -22,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import Viewer, membership_role, require_system, require_viewer
+from reglens_api.routes_admin import admin_emails
 from reglens_core.db.models import Answer, Organisation, OrgMembership, Question, User
 from reglens_core.db.session import org_session
 from reglens_core.db.vocab import BusinessType, OrgRole
@@ -46,7 +49,17 @@ class MeOut(BaseModel):
     user_id: UUID
     email: str
     name: str | None
+    digest: bool = True
+    is_admin: bool = False  # may open /admin (ADMIN_EMAILS)
     organisations: list[Membership]
+
+
+class DigestIn(BaseModel):
+    enabled: bool
+
+
+class OrgPatch(BaseModel):
+    business_types: list[BusinessType]
 
 
 class OrgIn(BaseModel):
@@ -157,8 +170,29 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                 user_id=user.id,
                 email=user.email,
                 name=user.name,
+                digest=not user.digest_opt_out,
+                is_admin=user.email.lower() in admin_emails(),
                 organisations=_memberships(s, user.id),
             )
+
+    @router.put("/me/digest", response_model=MeOut)
+    def set_digest(body: DigestIn, viewer: ViewerDep, factory: Factory) -> MeOut:
+        with factory.begin() as s:
+            user = s.get(User, viewer.user_id)
+            if user is None:
+                raise HTTPException(401, "unknown user")
+            user.digest_opt_out = not body.enabled
+        return me(viewer, factory)
+
+    @router.patch("/orgs/{org_id}", response_model=OrgOut)
+    def update_org(org_id: UUID, body: OrgPatch, viewer: ViewerDep, factory: Factory) -> OrgOut:
+        with factory.begin() as s:
+            if membership_role(s, viewer, org_id) != OrgRole.ADMIN.value:
+                raise HTTPException(403, "only admins can change the business type")
+            org = s.get_one(Organisation, org_id)
+            org.business_types = sorted({b.value for b in body.business_types})
+            s.flush()
+            return _org_out(s, org, OrgRole.ADMIN.value)
 
     @router.post("/orgs", response_model=OrgOut, status_code=201)
     def create_org(body: OrgIn, viewer: ViewerDep, factory: Factory) -> OrgOut:

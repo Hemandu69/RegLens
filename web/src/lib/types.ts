@@ -88,7 +88,14 @@ export type History = {
 };
 
 export type Membership = { org_id: string; name: string; slug: string; role: string };
-export type Me = { user_id: string; email: string; name: string | null; organisations: Membership[] };
+export type Me = {
+  user_id: string;
+  email: string;
+  name: string | null;
+  digest: boolean;
+  is_admin: boolean;
+  organisations: Membership[];
+};
 export type Org = {
   org_id: string;
   name: string;
@@ -108,3 +115,39 @@ export type HistoryItem = {
   claims: number;
   provider: string | null;
 };
+
+export type TrackerStatus = "todo" | "in_progress" | "done" | "not_applicable";
+export const TRACKER_STATUSES: { value: TrackerStatus; label: string }[] = [
+  { value: "todo", label: "To do" },
+  { value: "in_progress", label: "In progress" },
+  { value: "done", label: "Done" },
+  { value: "not_applicable", label: "Not applicable" },
+];
+export type TrackerItem = {
+  obligation_id: number;
+  document_id: number;
+  document_title: string;
+  ref_no: string | null;
+  para_no: string;
+  paragraph_id: number;
+  chapter: string | null;
+  actor: string;
+  action: string;
+  deadline_text: string | null;
+  deadline_date: string | null;
+  applies_to: BusinessType[];
+  paragraph_changed: boolean;
+  current_paragraph_id: number | null;
+  status: TrackerStatus;
+  owner_user_id: string | null;
+  owner_name: string | null;
+  notes: string | null;
+  updated_at: string | null;
+};
+export type Tracker = {
+  org_id: string;
+  business_types: BusinessType[];
+  counts: Record<TrackerStatus, number>;
+  items: TrackerItem[];
+};
+export type TrackerPatch = { status?: TrackerStatus; owner_user_id?: string | null; notes?: string };

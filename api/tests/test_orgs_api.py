@@ -13,7 +13,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import sign
-from reglens_api.main import app, get_factory
+from reglens_api.main import app, get_factory, get_session
 from reglens_core.config import settings
 from reglens_core.db.models import Organisation, Question, User
 
@@ -39,6 +39,12 @@ def client(
 ) -> Iterator[TestClient]:
     monkeypatch.setattr(settings, "internal_api_secret", SecretStr(SECRET))
     app.dependency_overrides[get_factory] = lambda: session_factory
+
+    def session() -> Iterator[Session]:
+        with session_factory() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = session
     yield TestClient(app)
     app.dependency_overrides.clear()
     with session_factory.begin() as s:
@@ -129,3 +135,40 @@ def test_history_shows_only_the_organisations_own_questions(
     rows = client.get(f"/orgs/{org_a['org_id']}/history", headers=as_user(alice)).json()
     assert [r["query"] for r in rows] == ["KYC records?"]
     assert rows[0]["status"] is None and rows[0]["claims"] == 0
+
+
+def test_admin_sets_business_types_and_users_toggle_the_digest(client: TestClient) -> None:
+    admin = sync(client, unique_email())
+    member = sync(client, unique_email())
+    org = client.post("/orgs", json={"name": "Test Types"}, headers=as_user(admin)).json()
+    client.post("/orgs/join", json={"invite_code": org["invite_code"]}, headers=as_user(member))
+    url = f"/orgs/{org['org_id']}"
+    body = {"business_types": ["ppi_issuer", "bank", "bank"]}
+    assert client.patch(url, json=body, headers=as_user(member)).status_code == 403
+    res = client.patch(url, json=body, headers=as_user(admin))
+    assert res.json()["business_types"] == ["bank", "ppi_issuer"]
+    assert (
+        client.patch(url, json={"business_types": ["casino"]}, headers=as_user(admin)).status_code
+        == 422
+    )
+
+    assert client.get("/me", headers=as_user(member)).json()["digest"] is True
+    off = client.put("/me/digest", json={"enabled": False}, headers=as_user(member)).json()
+    assert off["digest"] is False
+
+
+def test_admin_health_is_for_admin_emails_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin_email, other_email = unique_email(), unique_email()
+    admin, other = sync(client, admin_email), sync(client, other_email)
+    monkeypatch.setattr(settings, "admin_emails", f" {admin_email.upper()} , nobody@example.test")
+    assert client.get("/admin/health").status_code == 401
+    assert client.get("/admin/health", headers=as_user(other)).status_code == 403
+    res = client.get("/admin/health", headers=as_user(admin))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert {"imports", "review", "index", "questions", "llm_today", "evals"} <= set(body)
+    assert "query" not in res.text  # counts only, never question text
+    assert client.get("/me", headers=as_user(admin)).json()["is_admin"] is True
+    assert client.get("/me", headers=as_user(other)).json()["is_admin"] is False

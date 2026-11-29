@@ -1,0 +1,47 @@
+# Fallback scheduler: runs the daily import and the Monday digest from GitHub Actions
+# (free for public repositories) when there's no VM worker. Turn it on by setting the
+# repository variable RUN_JOBS_IN_ACTIONS=true and the secrets below. The worker's Postgres
+# advisory lock stops it clashing with a VM worker, but run only one scheduler.
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 07:00 IST daily
+    - cron: "30 2 * * 1" # 08:00 IST Mondays
+  workflow_dispatch:
+    inputs:
+      job:
+        description: daily or weekly
+        required: true
+        default: daily
+
+jobs:
+  run:
+    if: vars.RUN_JOBS_IN_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      EMAIL_BACKEND: ${{ vars.EMAIL_BACKEND || 'file' }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      SCRAPER_USER_AGENT: ${{ vars.SCRAPER_USER_AGENT || 'RegLens/0.1 (research tool)' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --no-dev --package reglens-api
+      - name: Pick the job
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "30 2 * * 1" ]; then
+            echo "job=weekly" >> "$GITHUB_OUTPUT"
+          else
+            echo "job=daily" >> "$GITHUB_OUTPUT"
+          fi
+      - run: uv run --no-sync reglens-worker --once ${{ steps.pick.outputs.job }}

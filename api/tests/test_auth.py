@@ -48,3 +48,18 @@ def test_rejects_token_that_lives_too_long() -> None:
 def test_rejects_malformed(token: str) -> None:
     with pytest.raises(ValueError):
         verify(token, SECRET)
+
+
+def test_signed_requests_gate_ask_and_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+    from pydantic import SecretStr
+
+    from reglens_api.main import app
+    from reglens_core.config import settings
+
+    monkeypatch.setattr(settings, "internal_api_secret", SecretStr(SECRET.decode()))
+    monkeypatch.setattr(settings, "require_signed_requests", True)
+    client = TestClient(app)
+    assert client.get("/search", params={"q": "records"}).status_code == 401
+    assert client.post("/ask", json={"question": "How long are records kept?"}).status_code == 401
+    assert client.get("/health").status_code == 200  # monitoring stays open

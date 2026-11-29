@@ -1,0 +1,53 @@
+# Production on one small VM (Oracle Cloud Always Free): API + worker + Caddy for HTTPS.
+# The database is Neon (DATABASE_URL in ../.env), so the VM holds nothing you can't rebuild.
+#
+#   cd infra
+#   API_HOST=<vm-ip-with-dashes>.sslip.io docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml run --rm api alembic upgrade head
+#
+# sslip.io turns any IP into a hostname for free, which Caddy gets a Let's Encrypt
+# certificate for: HTTPS with no domain to buy.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    image: reglens-api
+    env_file: ../.env
+    environment:
+      REQUIRE_SIGNED_REQUESTS: "true"
+    volumes:
+      - reglens-data:/app/data
+    restart: unless-stopped
+    expose:
+      - "8000"
+
+  worker:
+    image: reglens-api
+    command: ["reglens-worker"]
+    env_file: ../.env
+    volumes:
+      - reglens-data:/app/data
+    restart: unless-stopped
+    depends_on:
+      - api
+    healthcheck:
+      disable: true
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_HOST: ${API_HOST:?set API_HOST, e.g. 141-148-1-2.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+    depends_on:
+      - api
+
+volumes:
+  reglens-data:
+  caddy-data:

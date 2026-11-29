@@ -59,5 +59,22 @@ class Settings(BaseSettings):
     scraper_delay_seconds: float = 3.0
     data_dir: Path = Path("data")
 
+    # Weekly digest email. "file" (default) writes each email to data/outbox/ and sends
+    # nothing; "smtp" (e.g. Gmail with an app password, free) or "resend" (free tier) send.
+    email_backend: str = "file"
+    email_from: str = "RegLens <digest@localhost>"
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr | None = None
+    resend_api_key: SecretStr | None = None
+    # Public address of the web app, used for links in emails.
+    site_url: str = "http://localhost:3000"
+    # Production: only the web app (which signs every call, signed in or not) may use /ask and
+    # /search, so nobody can drain the free LLM quotas by calling the API directly.
+    require_signed_requests: bool = False
+    # Emails of people who may open /admin (comma-separated).
+    admin_emails: str = ""
+
 
 settings = Settings()

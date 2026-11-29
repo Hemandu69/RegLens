@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -123,6 +123,10 @@ class User(Base):
     id: Mapped[UUID] = _uuid_pk()
     email: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str | None] = mapped_column(Text)
+    # Weekly digest emails are on by default for organisation members; one click turns them off.
+    digest_opt_out: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=sa_text("false")
+    )
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (Index("uq_users_lower_email", func.lower(email), unique=True),)
@@ -360,11 +364,17 @@ class Obligation(Base):
     action: Mapped[str] = mapped_column(Text, nullable=False)  # what they must do
     deadline_text: Mapped[str | None] = mapped_column(Text)  # "not later than 30 days"
     deadline_date: Mapped[date | None] = mapped_column(Date)
-    applies_to: Mapped[list[str]] = _text_array()
+    applies_to: Mapped[list[str]] = _text_array()  # empty = every regulated entity
+    evidence: Mapped[str | None] = mapped_column(Text)  # the paragraph's own words
+    # Extraction sets a stable one per paragraph version; manual entries get a random one.
+    fingerprint: Mapped[str] = mapped_column(
+        Text, nullable=False, unique=True, default=lambda: uuid4().hex
+    )
     status: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=ReviewStatus.PENDING_REVIEW.value
     )
     extracted_by: Mapped[str] = mapped_column(Text, nullable=False)
+    review_note: Mapped[str | None] = mapped_column(Text)
     reviewed_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()

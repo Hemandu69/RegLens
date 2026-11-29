@@ -5,6 +5,7 @@ Google/GitHub sign-in) adds a short-lived token to each request:
 
     X-RegLens-User: <base64url(json payload)>.<base64url(HMAC-SHA256(secret, payload))>
     payload = {"sub": user id, "org": organisation id or null, "exp": unix time}
+              or {"anon": true, "exp": ...} for a visitor who isn't signed in
               or {"sys": true, "exp": ...} for server-to-server calls (user sync)
 
 The secret is INTERNAL_API_SECRET, shared by both servers and never sent to browsers.
@@ -89,10 +90,16 @@ def optional_viewer(
     x_reglens_user: Annotated[str | None, Header()] = None,
 ) -> Viewer | None:
     payload = _payload(x_reglens_user)
-    if payload is None or payload.get("sys"):
+    if payload is None or payload.get("sys") or "sub" not in payload:
         return None
     org = payload.get("org")
     return Viewer(UUID(str(payload["sub"])), UUID(str(org)) if org else None)
+
+
+def require_signed(x_reglens_user: Annotated[str | None, Header()] = None) -> None:
+    """With REQUIRE_SIGNED_REQUESTS, calls that spend LLM quota must come through the web app."""
+    if settings.require_signed_requests and _payload(x_reglens_user) is None:
+        raise HTTPException(401, "this API only answers requests from the RegLens web app")
 
 
 def require_viewer(viewer: Annotated[Viewer | None, Depends(optional_viewer)]) -> Viewer:

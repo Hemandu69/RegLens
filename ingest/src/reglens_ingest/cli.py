@@ -8,6 +8,8 @@ reglens-ingest parse [ID ...] [--force]  split documents into numbered paragraph
 reglens-ingest parse-report ID [--out F] dump paragraphs as Markdown for hand-checking
 reglens-ingest embed                     chunk parsed paragraphs and embed them (local model)
 reglens-ingest amendments ... / review ... amendment links and the review queue (review_cli.py)
+reglens-ingest obligations ...             obligations and their review queue (obligations_cli.py)
+reglens-ingest digest ...                  the weekly change digest (digest_cli.py)
 """
 
 import argparse
@@ -20,7 +22,7 @@ from sqlalchemy.orm import sessionmaker
 
 from reglens_core.config import settings
 from reglens_core.db import make_engine
-from reglens_ingest import review_cli
+from reglens_ingest import digest_cli, obligations_cli, review_cli
 from reglens_ingest.http import PoliteClient
 from reglens_ingest.importer import import_feeds, import_urls
 from reglens_ingest.inbox import documents_needing_files, import_inbox
@@ -53,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     embed = sub.add_parser("embed", help="chunk parsed paragraphs and embed them")
     embed.add_argument("--rebuild", action="store_true", help="drop and rebuild all chunks")
     review_cli.add_commands(sub)
+    obligations_cli.add_commands(sub)
+    digest_cli.add_commands(sub)
     report = sub.add_parser("parse-report", help="Markdown dump for the parsing check")
     report.add_argument("id", type=int)
     report.add_argument("--out", help="write to this file instead of stdout")
@@ -121,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd in ("amendments", "review"):
             return review_cli.run(args, factory, data_dir)
+        if args.cmd == "obligations":
+            return obligations_cli.run(args, factory)
+        if args.cmd == "digest":
+            return digest_cli.run(args, factory)
 
         if args.cmd == "parse-report":
             md = paragraphs_markdown(factory, args.id)

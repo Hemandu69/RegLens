@@ -10,10 +10,12 @@ dependencies = [
     "lxml>=5.3",
     "pymupdf>=1.25",  # AGPL-3.0: fine for this open-source repo
     "pdfplumber>=0.11",
+    "apscheduler>=3.10,<4",  # the worker schedule; jobs are logged in Postgres
 ]
 
 [project.scripts]
 reglens-ingest = "reglens_ingest.cli:main"
+reglens-worker = "reglens_ingest.worker:main"
 
 [build-system]
 requires = ["hatchling"]

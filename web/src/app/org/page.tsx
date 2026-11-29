@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { getSession, unstable_update } from "@/auth";
+import { getSession, signOut, unstable_update } from "@/auth";
 import { Seal } from "@/components/Guilloche";
 import { LensMascot } from "@/components/Illustrations";
 import { api, ApiError } from "@/lib/api";
@@ -81,6 +81,30 @@ async function rotateInvite(form: FormData) {
   redirect("/org");
 }
 
+async function setTypes(form: FormData) {
+  "use server";
+  const c = await caller();
+  try {
+    await api<Org>(`/orgs/${String(form.get("org_id"))}`, {
+      method: "PATCH",
+      body: { business_types: form.getAll("business_types").map(String) },
+      caller: c,
+    });
+  } catch (err) {
+    redirect(`/org?error=${encodeURIComponent(err instanceof ApiError ? err.message : "Couldn't save.")}`);
+  }
+  revalidatePath("/org");
+  redirect("/org");
+}
+
+async function setDigest(form: FormData) {
+  "use server";
+  const c = await caller();
+  await api<Me>("/me/digest", { method: "PUT", body: { enabled: form.get("enabled") === "on" }, caller: c });
+  revalidatePath("/org");
+  redirect("/org");
+}
+
 async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">) {
   const c = await caller();
   const sp = await searchParams;
@@ -150,7 +174,67 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
                 </div>
               </form>
             )}
+            <form action={setTypes} className="space-y-2">
+              <input type="hidden" name="org_id" value={org.org_id} />
+              <fieldset disabled={org.role !== "admin"}>
+                <legend className="text-sm font-semibold text-ink-soft">Your business</legend>
+                <p className="mt-1 text-sm text-ink-faint">
+                  Filters the tracker and the weekly digest. Leave all unticked to see everything.
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {BUSINESS_TYPES.map((b) => (
+                    <label key={b.value} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        name="business_types"
+                        value={b.value}
+                        defaultChecked={org.business_types.includes(b.value)}
+                        className="accent-[var(--stamp)]"
+                      />
+                      {b.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {org.role === "admin" ? (
+                <button type="submit" className="rounded-lg border border-ink/20 px-4 py-2 font-medium hover:border-stamp">
+                  Save
+                </button>
+              ) : (
+                <p className="text-sm text-ink-faint">Admins can change this.</p>
+              )}
+            </form>
+            <form action={setDigest} className="space-y-2">
+              <p className="text-sm font-semibold text-ink-soft">Weekly digest</p>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" name="enabled" defaultChecked={me.digest} className="mt-1 accent-[var(--stamp)]" />
+                <span>
+                  Email me the week&rsquo;s RBI changes for this business, every Monday.
+                  <span className="block text-sm text-ink-faint">Sent to {me.email}</span>
+                </span>
+              </label>
+              <button type="submit" className="rounded-lg border border-ink/20 px-4 py-2 font-medium hover:border-stamp">
+                Save
+              </button>
+            </form>
             <JoinForm compact />
+            {me.is_admin && (
+              <p>
+                <a href="/admin" className="text-sm font-semibold text-stamp underline decoration-1 underline-offset-4">
+                  RegLens health dashboard
+                </a>
+              </p>
+            )}
+            <form
+              action={async () => {
+                "use server";
+                await signOut({ redirectTo: "/" });
+              }}
+            >
+              <button type="submit" className="text-sm text-ink-soft underline decoration-1 underline-offset-4 hover:text-ink">
+                Sign out
+              </button>
+            </form>
           </aside>
         </div>
       ) : (

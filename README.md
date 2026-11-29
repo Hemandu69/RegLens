@@ -86,6 +86,28 @@ page shows only the ones configured:
 When deployed, add the production callback URLs (`https://<your-domain>/api/auth/callback/...`)
 to the same apps.
 
+### Tracker, digest and admin
+
+Obligations come from the consolidated directions and wait for review like amendments do:
+
+```powershell
+uv run reglens-ingest obligations extract 11 [--llm]   # queue them (--llm writes short lines)
+uv run reglens-ingest obligations list                 # then approve / edit / reject
+```
+
+Approved obligations appear in each organisation's tracker (`/tracker`), filtered by its
+business type, with owner, status and notes per organisation (row-level security; notes never
+go to an LLM). The weekly digest is at `/digest` and by email on Mondays:
+
+```powershell
+uv run reglens-ingest digest preview --type payment_aggregator   # writes data/outbox/
+uv run reglens-worker --once weekly                              # EMAIL_BACKEND=file is a dry run
+uv run reglens-worker                                            # the daily + weekly schedule
+```
+
+`/admin` shows import health, review queues, index freshness and answer times to the
+emails in `ADMIN_EMAILS`. Deployment: [DEPLOY.md](DEPLOY.md).
+
 ## Out of scope
 
 Legal opinions, coverage of all regulators, automatic "you are compliant" checks, anything that

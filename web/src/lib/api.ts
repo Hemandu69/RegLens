@@ -9,7 +9,9 @@ import { createHmac } from "node:crypto";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
-export type Caller = { uid: string; org: string | null } | "system" | null;
+// "anonymous" is a visitor who isn't signed in: still signed, so the API knows the call came
+// through this server (REQUIRE_SIGNED_REQUESTS). null sends no token at all.
+export type Caller = { uid: string; org: string | null } | "system" | "anonymous" | null;
 
 export class ApiError extends Error {
   constructor(
@@ -30,7 +32,11 @@ function sign(caller: Caller): string | null {
   if (!secret) throw new ApiError(503, "INTERNAL_API_SECRET is not set for the web app");
   const exp = Math.floor(Date.now() / 1000) + 120;
   const payload =
-    caller === "system" ? { sys: true, exp } : { sub: caller.uid, org: caller.org, exp };
+    caller === "system"
+      ? { sys: true, exp }
+      : caller === "anonymous"
+        ? { anon: true, exp }
+        : { sub: caller.uid, org: caller.org, exp };
   const body = b64url(JSON.stringify(payload));
   const mac = b64url(createHmac("sha256", secret).update(body).digest());
   return `${body}.${mac}`;

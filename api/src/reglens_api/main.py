@@ -6,8 +6,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
-from reglens_api import routes_documents, routes_orgs
-from reglens_api.auth import Viewer, membership_role, optional_viewer
+from reglens_api import routes_admin, routes_digest, routes_documents, routes_orgs, routes_tracker
+from reglens_api.auth import Viewer, membership_role, optional_viewer, require_signed
 from reglens_core.answering import LLMProvider, answer_question, make_provider
 from reglens_core.answering.cache import DbAnswerCache
 from reglens_core.answering.chain import DbUsageStore, FallbackChain
@@ -71,7 +71,10 @@ def get_factory() -> sessionmaker[Session]:
 
 
 app.include_router(routes_documents.build(get_session))
+app.include_router(routes_digest.build(get_session))
+app.include_router(routes_admin.build(get_session))
 app.include_router(routes_orgs.build(get_factory))
+app.include_router(routes_tracker.build(get_factory))
 
 
 class SearchHit(BaseModel):
@@ -125,7 +128,7 @@ def meta() -> dict[str, str]:
     return {"name": "RegLens", "disclaimer": DISCLAIMER}
 
 
-@app.get("/search", response_model=SearchResponse)
+@app.get("/search", response_model=SearchResponse, dependencies=[Depends(require_signed)])
 def search(
     q: Annotated[str, Query(min_length=3, max_length=500)],
     session: Annotated[Session, Depends(get_session)],
@@ -223,7 +226,7 @@ def _source(i: int, h: Hit) -> Source:
     return Source(label=label(i), **{k: getattr(h, k) for k in Source.model_fields if k != "label"})
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(require_signed)])
 def ask(
     body: AskRequest,
     session: Annotated[Session, Depends(get_session)],

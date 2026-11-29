@@ -48,6 +48,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/" className="rounded px-2 py-2 text-ink-soft hover:text-ink sm:px-3">
                 Ask
               </Link>
+              <Link href="/digest" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink md:inline">
+                This week
+              </Link>
               <Link href="/coverage" className="rounded px-2 py-2 text-ink-soft hover:text-ink sm:px-3">
                 Coverage
               </Link>
@@ -75,6 +78,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <br />
               <Link href="/coverage" className="text-guilloche underline decoration-1 underline-offset-4">
                 See what RegLens covers
+              </Link>
+              <br />
+              <Link href="/digest" className="text-guilloche underline decoration-1 underline-offset-4">
+                This week&rsquo;s changes
               </Link>
             </p>
           </div>

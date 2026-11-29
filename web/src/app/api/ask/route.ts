@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: "Send the question as JSON." }, { status: 400 });
   }
   try {
-    const caller = await currentCaller();
+    const caller = (await currentCaller()) ?? "anonymous";
     const result = await api<AskResult>("/ask", { method: "POST", body, caller });
     return NextResponse.json(result);
   } catch (err) {

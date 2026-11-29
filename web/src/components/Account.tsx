@@ -24,7 +24,10 @@ export async function Account() {
     .join("");
   return (
     <>
-      <Link href="/history" className="rounded px-3 py-2 text-ink-soft hover:text-ink">
+      <Link href="/tracker" className="rounded px-2 py-2 text-ink-soft hover:text-ink sm:px-3">
+        Tracker
+      </Link>
+      <Link href="/history" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink sm:inline">
         History
       </Link>
       <Link
@@ -43,7 +46,7 @@ export async function Account() {
           await signOut({ redirectTo: "/" });
         }}
       >
-        <button type="submit" className="rounded px-3 py-2 text-ink-soft hover:text-ink">
+        <button type="submit" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink sm:inline">
           Sign out
         </button>
       </form>

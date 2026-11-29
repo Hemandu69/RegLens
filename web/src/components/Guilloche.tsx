@@ -137,3 +137,40 @@ export function WaveBand({ className = "" }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * A franking postmark for the weekly digest: double ring, the words set round the edge,
+ * the week in the middle, and a guilloche wave cancel beside it. Inked like the stamps.
+ */
+export function Postmark({ top, bottom, className = "" }: { top: string; bottom: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 260 170" className={`inked ${className}`} role="img" aria-label={`${top} ${bottom}`}>
+      <defs>
+        <path id="pm-arc" d="M 30 85 A 55 55 0 1 1 140 85 A 55 55 0 1 1 30 85" />
+      </defs>
+      <g fill="none" stroke="currentColor">
+        <circle cx="85" cy="85" r="72" strokeWidth="2.4" />
+        <circle cx="85" cy="85" r="66" strokeWidth="1" />
+        <circle cx="85" cy="85" r="40" strokeWidth="1" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <path
+            key={i}
+            strokeWidth="1.6"
+            d={`M 168 ${50 + i * 17} q 11 -9 22 0 t 22 0 t 22 0 t 22 0`}
+          />
+        ))}
+      </g>
+      <text fill="currentColor" fontSize="11.5" fontWeight="700" letterSpacing="2.2">
+        <textPath href="#pm-arc" startOffset="2%">
+          REGLENS WEEKLY · RBI RULES DIGEST ·
+        </textPath>
+      </text>
+      <text x="85" y="82" textAnchor="middle" fill="currentColor" fontSize="15" fontWeight="800">
+        {top}
+      </text>
+      <text x="85" y="100" textAnchor="middle" fill="currentColor" fontSize="12" fontWeight="600">
+        {bottom}
+      </text>
+    </svg>
+  );
+}

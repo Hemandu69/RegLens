@@ -71,11 +71,75 @@ Score each model on its own before adding it to the chain:
 - PyTorch is installed from the CPU-only index (see `pyproject.toml`): the default Linux
   wheel bundles CUDA, several GB we'd never use.
 
+## Step by step
+
+Everything below is on free plans. Nothing here asks for a card except Oracle's identity check.
+
+### 1. Database (Neon)
+
+1. Create a Neon project (region: Singapore or Mumbai if offered). Copy the connection string
+   and change its scheme to `postgresql+psycopg://`.
+2. From your machine, with `DATABASE_URL` pointing at Neon in `.env`:
+   ```
+   uv run alembic upgrade head
+   ```
+   This enables pgvector and pg_trgm, creates the tables and the `reglens_app` role used by
+   row-level security.
+3. Load the documents: `reglens-ingest add-url ...`, `parse`, `amendments footnotes`, `embed`
+   (see DATA.md). Then review amendments and obligations; nothing unreviewed reaches users.
+
+### 2. API and worker (Oracle Cloud Always Free VM)
+
+1. Create an Ampere A1 (arm64) or AMD micro VM with Ubuntu, open ports 80 and 443 in the
+   subnet's security list and in the VM firewall.
+2. Install Docker, clone the repo, and write `.env` (copy `.env.example`). Set at least:
+   `DATABASE_URL`, `INTERNAL_API_SECRET`, the LLM keys, `SITE_URL` (your Vercel address),
+   `ADMIN_EMAILS`, and for the digest `EMAIL_BACKEND=smtp` with `SMTP_USER` / `SMTP_PASSWORD`
+   (a Gmail app password).
+3. Start it. `API_HOST` is the VM's public IP with dashes, plus `.sslip.io`: free HTTPS with no
+   domain to buy.
+   ```
+   cd infra
+   API_HOST=141-148-1-2.sslip.io docker compose -f docker-compose.prod.yml up -d --build
+   curl https://141-148-1-2.sslip.io/health
+   ```
+   The compose file sets `REQUIRE_SIGNED_REQUESTS=true`: `/ask` and `/search` only answer the
+   web app, so nobody can use up the free LLM quotas by calling the API directly.
+4. The `worker` service runs the daily import at 07:00 IST and emails the digest on Mondays
+   at 08:00 IST. Run one now to check: `docker compose -f docker-compose.prod.yml run --rm
+   worker reglens-worker --once daily`. Every run shows up on `/admin`.
+5. Oracle reclaims Always Free VMs that sit idle for a week. The daily job keeps it a little
+   busy; if it's reclaimed anyway, rebuild from steps 1-3. All data is in Neon.
+
+No VM? Run the API on Render's free web service (it sleeps when idle and has 512 MB, see the
+memory budget) and the scheduled jobs from GitHub Actions: set the repository variable
+`RUN_JOBS_IN_ACTIONS=true` and the secrets `DATABASE_URL`, `SMTP_USER`, `SMTP_PASSWORD`
+(`.github/workflows/jobs.yml`). Use only one scheduler.
+
+### 3. Web app (Vercel Hobby)
+
+1. Import the GitHub repo in Vercel and set **Root Directory** to `web`.
+2. Environment variables (Production): `API_URL=https://<API_HOST>`, `INTERNAL_API_SECRET`
+   (the same value as the API's), `AUTH_SECRET`, and the Google / GitHub OAuth IDs and
+   secrets. None of them start with `NEXT_PUBLIC_`, so none reach the browser.
+3. In the Google and GitHub OAuth apps, add the production callback URLs:
+   `https://<project>.vercel.app/api/auth/callback/google` and `.../github`.
+4. Deploy, then sign in and open `/org` to create your organisation.
+
+### 4. Monitoring
+
+- UptimeRobot (free): an HTTP monitor on `https://<API_HOST>/health` and one on the web app.
+- `/admin` (emails in `ADMIN_EMAILS`): last import, failed jobs, review queues, index
+  freshness, answer times and free-LLM use today.
+
 ## Before going live: checklist
 
-- [ ] Neon project created; `DATABASE_URL` set on the API host and in GitHub Actions secrets
-- [ ] `uv run alembic upgrade head` run against Neon
-- [ ] Vercel project with only `NEXT_PUBLIC_*` values in the browser bundle
+- [ ] Neon project created; migrations run; documents loaded and embedded
+- [ ] Amendment links and obligations reviewed (nothing unreviewed is shown to users)
+- [ ] VM: `/health` answers over HTTPS; `REQUIRE_SIGNED_REQUESTS=true`; worker running
+- [ ] Vercel: `API_URL`, `INTERNAL_API_SECRET`, `AUTH_SECRET`, OAuth keys; no `NEXT_PUBLIC_` secrets
+- [ ] OAuth apps have the production callback URLs
+- [ ] `EMAIL_BACKEND=smtp` and a test digest: `reglens-worker --once weekly`
 - [ ] LLM key set; provider notice visible on the ask page
 - [ ] UptimeRobot pinging `/health`
 - [ ] No card on file anywhere except Oracle identity verification
