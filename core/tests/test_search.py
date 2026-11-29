@@ -1,0 +1,190 @@
+"""Hybrid retrieval against the test database, with deterministic fake models."""
+
+import uuid
+from collections.abc import Iterator
+from datetime import date
+
+import pytest
+from sqlalchemy import delete, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from reglens_core.db.models import Chunk, Document, Paragraph
+from reglens_core.retrieval import (
+    Filters,
+    HashEmbedder,
+    WordOverlapReranker,
+    retrieve,
+    rrf,
+)
+from reglens_core.retrieval.chunking import embedding_input, index_version
+from reglens_core.retrieval.search import fulltext_search
+
+EMB = HashEmbedder()
+
+
+@pytest.fixture
+def factory(session_factory: sessionmaker[Session]) -> Iterator[sessionmaker[Session]]:
+    yield session_factory
+    with session_factory.begin() as s:
+        s.execute(delete(Document))
+        s.execute(text("REFRESH MATERIALIZED VIEW chunk_lexemes"))
+
+
+def _add(
+    s: Session,
+    doc: Document,
+    para_no: str,
+    body: str,
+    eff_from: date = date(2016, 1, 1),
+    eff_to: date | None = None,
+    version: str | None = None,
+) -> Paragraph:
+    p = Paragraph(
+        document_id=doc.id,
+        para_no=para_no,
+        text=body,
+        position=0,
+        effective_from=eff_from,
+        effective_to=eff_to,
+        heading_path="Chapter I",
+    )
+    s.add(p)
+    s.flush()
+    vec = EMB.embed_documents([embedding_input(f"Chapter I > {para_no}", body)])[0]
+    s.add(
+        Chunk(
+            paragraph_id=p.id,
+            heading_path=f"Chapter I > {para_no}",
+            text=body,
+            embedding=vec,
+            embedding_model_version=version or index_version(EMB.version),
+        )
+    )
+    return p
+
+
+def _doc(s: Session, **kw: object) -> Document:
+    fields: dict[str, object] = {
+        "title": "KYC Directions",
+        "doc_type": "master_direction",
+        "url": f"https://www.rbi.org.in/x/{uuid.uuid4().hex}",
+        "topics": ["kyc"],
+    }
+    d = Document(**(fields | kw))
+    s.add(d)
+    s.flush()
+    return d
+
+
+def _refresh(s: Session) -> None:
+    s.execute(text("REFRESH MATERIALIZED VIEW chunk_lexemes"))
+
+
+def test_rrf_rewards_agreement() -> None:
+    scores = rrf([[1, 2, 3], [3, 4, 1]])
+    assert max(scores, key=scores.get) in (1, 3)  # type: ignore[arg-type]
+    assert scores[1] > scores[2] and scores[3] > scores[4]
+
+
+def test_bm25_rare_terms_beat_common_words(factory: sessionmaker[Session]) -> None:
+    with factory.begin() as s:
+        d = _doc(s)
+        filler = "the customer account of the bank customer account bank customer " * 8
+        _add(s, d, "10", filler + "records")
+        target_id = _add(
+            s, d, "56", "The CKYCR receives and stores KYC records of the customer."
+        ).id
+        for i in range(8):
+            _add(s, d, f"{20 + i}", f"Every bank customer account must follow rule {i}.")
+        _refresh(s)
+    with factory() as s:
+        ids = fulltext_search(s, "What does CKYCR do with customer account records?", Filters(), 5)
+        top = s.get_one(Chunk, ids[0])
+    assert top.paragraph_id == target_id
+
+
+def test_as_of_date_selects_the_version_in_force(factory: sessionmaker[Session]) -> None:
+    with factory.begin() as s:
+        d = _doc(s)
+        _add(
+            s,
+            d,
+            "38",
+            "Periodic updation every ten years for low risk customers.",
+            eff_to=date(2023, 5, 4),
+        )
+        _add(
+            s,
+            d,
+            "38",
+            "Periodic updation every eight years for low risk customers.",
+            eff_from=date(2023, 5, 4),
+        )
+        _refresh(s)
+    q = "periodic updation low risk customers"
+    with factory() as s:
+        now = retrieve(s, q, EMB, filters=Filters(as_of=date(2026, 1, 1)))
+        then = retrieve(s, q, EMB, filters=Filters(as_of=date(2020, 1, 1)))
+    assert [h.text for h in now.hits] == [
+        "Periodic updation every eight years for low risk customers."
+    ]
+    assert [h.text for h in then.hits] == [
+        "Periodic updation every ten years for low risk customers."
+    ]
+    assert then.hits[0].has_newer_version and not now.hits[0].has_newer_version
+
+
+def test_business_type_topic_and_withdrawn_filters(factory: sessionmaker[Session]) -> None:
+    with factory.begin() as s:
+        bank_only = _doc(s, applies_to=["bank"])
+        unclassified = _doc(s)
+        ppi = _doc(s, applies_to=["ppi_issuer"], topics=["ppi"])
+        withdrawn = _doc(s, withdrawn_on=date(2024, 1, 1))
+        for d, n in ((bank_only, "1"), (unclassified, "2"), (ppi, "3"), (withdrawn, "4")):
+            _add(s, d, n, f"Wallet issuers shall complete full KYC within the limit {n}.")
+        _refresh(s)
+    q = "wallet issuers full KYC"
+    with factory() as s:
+        for_ppi = retrieve(s, q, EMB, filters=Filters(business_type="ppi_issuer"))
+        kyc_topic = retrieve(s, q, EMB, filters=Filters(topics=("kyc",)))
+    assert sorted(h.para_no for h in for_ppi.hits) == ["2", "3"]  # unclassified kept
+    assert "3" not in {h.para_no for h in kyc_topic.hits}
+    assert "4" not in {h.para_no for h in for_ppi.hits}  # withdrawn before today
+
+
+def test_vectors_from_another_model_version_are_ignored(factory: sessionmaker[Session]) -> None:
+    with factory.begin() as s:
+        d = _doc(s)
+        _add(s, d, "1", "Video based customer identification process.", version="old-model|v1")
+        _refresh(s)
+    with factory() as s:
+        res = retrieve(s, "video based customer identification", EMB, mode="vector")
+    assert res.hits == []
+
+
+def test_hybrid_rerank_and_paragraph_dedupe(factory: sessionmaker[Session]) -> None:
+    with factory.begin() as s:
+        d = _doc(s)
+        p = _add(s, d, "18", "V-CIP infrastructure must be housed in the RE's own premises.")
+        vec = EMB.embed_documents(["V-CIP infrastructure second chunk of the same paragraph"])[0]
+        s.add(
+            Chunk(
+                paragraph_id=p.id,
+                chunk_index=1,
+                heading_path="Chapter I > 18",
+                text="V-CIP infrastructure second chunk of the same paragraph",
+                embedding=vec,
+                embedding_model_version=index_version(EMB.version),
+            )
+        )
+        _add(s, d, "19", "Small accounts have a balance limit of fifty thousand rupees.")
+        _refresh(s)
+    with factory() as s:
+        res = retrieve(
+            s, "Where must V-CIP infrastructure be housed?", EMB, WordOverlapReranker(), top_k=5
+        )
+    assert res.mode == "hybrid+rerank"
+    assert [h.para_no for h in res.hits][:1] == ["18"]
+    assert len([h for h in res.hits if h.para_no == "18"]) == 1  # two chunks, one citation
+    assert res.hits[0].rerank_score is not None
+    assert {"embed_query", "vector", "fulltext", "rerank"} <= set(res.timings_ms)

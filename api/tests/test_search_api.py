@@ -1,0 +1,144 @@
+import uuid
+from collections.abc import Iterator
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from reglens_api.main import DISCLAIMER, app, get_embedder, get_reranker, get_session
+from reglens_core.db.models import Document, Paragraph
+from reglens_core.retrieval import HashEmbedder
+from reglens_ingest.embed import embed_pending
+
+
+@pytest.fixture
+def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+    with session_factory.begin() as s:
+        d = Document(
+            title="Master Direction - KYC",
+            doc_type="master_direction",
+            url=f"https://www.rbi.org.in/x/{uuid.uuid4().hex}",
+            topics=["kyc"],
+            ref_no="RBI/DBR/2015-16/18",
+        )
+        s.add(d)
+        s.flush()
+        s.add(
+            Paragraph(
+                document_id=d.id,
+                para_no="46(b)",
+                position=0,
+                heading_path="Chapter VII",
+                effective_from=date(2016, 2, 25),
+                text="REs shall preserve customer identification records for at least "
+                "five years after the business relationship is ended.",
+            )
+        )
+    embed_pending(session_factory, HashEmbedder())
+
+    def session() -> Iterator[Session]:
+        with session_factory() as s:
+            yield s
+
+    app.dependency_overrides.update(
+        {
+            get_session: session,
+            get_embedder: HashEmbedder,
+            get_reranker: lambda: None,
+        }
+    )
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+    with session_factory.begin() as s:
+        s.execute(delete(Document))
+        s.execute(text("REFRESH MATERIALIZED VIEW chunk_lexemes"))
+
+
+def test_search_returns_cited_paragraphs_with_disclaimer(client: TestClient) -> None:
+    res = client.get("/search", params={"q": "how long to keep identification records?"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["disclaimer"] == DISCLAIMER
+    assert body["mode"] == "hybrid"
+    hit = body["hits"][0]
+    assert hit["para_no"] == "46(b)" and hit["ref_no"] == "RBI/DBR/2015-16/18"
+    assert hit["document_url"].startswith("https://www.rbi.org.in/")
+    assert hit["scores"]["vector_rank"] == 1
+
+
+def test_search_respects_as_of(client: TestClient) -> None:
+    res = client.get("/search", params={"q": "identification records", "as_of": "2010-01-01"})
+    assert res.status_code == 200 and res.json()["hits"] == []  # not yet in force
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"q": "x"},  # too short
+        {"q": "records", "as_of": "2999-01-01"},  # future
+        {"q": "records", "business_type": "crypto_exchange"},
+        {"q": "records", "mode": "magic"},
+    ],
+)
+def test_search_validates_input(client: TestClient, params: dict[str, str]) -> None:
+    assert client.get("/search", params=params).status_code == 422
+
+
+def test_ask_answers_with_citations_and_logs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json as _json
+
+    from reglens_api.main import get_provider
+    from reglens_core.answering import ScriptedProvider
+    from reglens_core.config import settings
+
+    # HashEmbedder similarities aren't calibrated like bge's: use a test threshold.
+    monkeypatch.setattr(settings, "abstain_min_similarity", 0.1)
+
+    reply = {
+        "status": "answered",
+        "missing": "",
+        "claims": [{"text": "Keep them for at least five years.", "sources": ["S1"]}],
+    }
+    app.dependency_overrides[get_provider] = lambda: ScriptedProvider([_json.dumps(reply)])
+    res = client.post("/ask", json={"question": "How long are identification records kept?"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "answered" and body["answer_id"]
+    assert body["claims"][0]["sources"] == ["S1"]
+    assert body["sources"][0]["label"] == "S1" and body["sources"][0]["para_no"] == "46(b)"
+    assert body["disclaimer"] == DISCLAIMER and body["data_notice"]
+
+
+def test_ask_without_llm_returns_sources(client: TestClient) -> None:
+    from reglens_api.main import get_provider
+
+    app.dependency_overrides[get_provider] = lambda: None
+    body = client.post("/ask", json={"question": "identification records retention"}).json()
+    assert body["status"] in ("unavailable", "not_covered")
+    assert body["claims"] == []
+
+
+def test_llm_health_shows_chain_state_without_secrets(client: TestClient) -> None:
+    from reglens_api.main import get_provider
+    from reglens_core.answering import ProviderError, ScriptedProvider
+    from reglens_core.answering.chain import ChainEntry, FallbackChain
+
+    chain = FallbackChain(
+        [
+            ChainEntry(ScriptedProvider([ProviderError("429", quota=True)], "groq", "kimi"), 900),
+            ChainEntry(ScriptedProvider(["{}"], "gemini", "flash")),
+        ]
+    )
+    chain.complete("s", "u")  # groq gets rate-limited, gemini answers
+    app.dependency_overrides[get_provider] = lambda: chain
+    body = client.get("/health/llm").json()
+    assert body["chain"] is True
+    groq, gemini = body["entries"]
+    assert (
+        groq["entry"] == "groq:kimi" and groq["available"] is False and groq["daily_limit"] == 900
+    )
+    assert gemini["available"] is True and gemini["requests_today"] == 1

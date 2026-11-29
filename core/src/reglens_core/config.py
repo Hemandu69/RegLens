@@ -1,0 +1,63 @@
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # 127.0.0.1 rather than localhost: on Windows, localhost can resolve to a WSL relay on ::1.
+    database_url: str = "postgresql+psycopg://reglens:reglens@127.0.0.1:5432/reglens"
+
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    reranker_model: str = "BAAI/bge-reranker-base"
+    # Off by default: on the 20-question dev set (28 Nov 2026) it added no Recall@5 and cost
+    # ~5 s per question on CPU. Re-measure on the full test set before turning it on.
+    reranker_enabled: bool = False
+
+    # Answering, free providers only: gemini | groq | openrouter (":free" models) |
+    # ollama (local) | none. Model names change often: leave llm_model empty for the default,
+    # or check with `python -m reglens_core.answering.check`.
+    llm_provider: str = "gemini"
+    llm_model: str = ""
+    # Fallback chain: comma-separated "provider:model[@daily_limit]", tried in order. When one
+    # is rate-limited or hits its daily limit, the next answers. Overrides llm_provider.
+    # e.g. "groq:qwen/qwen3.8-27b@900, gemini:gemini-3.5-flash-lite@200,
+    #       openrouter:nvidia/nemotron-3-ultra-550b-a55b:free@45, ollama:qwen2.5:7b-instruct"
+    llm_chain: str = ""
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    openrouter_api_key: SecretStr | None = None
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    llm_timeout_seconds: float = 60.0
+    # Reuse a validated answer when the question, date, filters and retrieved paragraphs
+    # are identical. 0 switches the cache off.
+    answer_cache_days: int = 30
+    # Cost per million tokens, for the cost-per-question metric. 0 on free tiers.
+    llm_price_in_per_mtok: float = 0.0
+    llm_price_out_per_mtok: float = 0.0
+
+    answer_top_k: int = 6
+    # Abstain without calling the LLM when the best cosine similarity between the question
+    # and any paragraph in force is below this. Tuned on the dev split only:
+    # `uv run python -m reglens_eval.abstention`.
+    abstain_min_similarity: float = 0.62
+    # With the re-ranker on, its top score is the abstention signal instead. Dev split,
+    # 28 Nov 2026: 0.05 kept 20/20 answerable and caught 9/10 not-covered questions before
+    # the LLM; cosine similarity at 0.62 caught only 3/10.
+    abstain_min_rerank_score: float = 0.05
+
+    # Anonymous (signed-out) questions are logged under this organisation.
+    demo_org_slug: str = "public-demo"
+    # Shared by the Next.js server and this API to sign "who is calling" tokens. Never sent
+    # to browsers. Generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    internal_api_secret: SecretStr | None = None
+
+    # Scraper politeness. Generic User-Agent, no personal details.
+    scraper_user_agent: str = "RegLens/0.1 (research tool)"
+    scraper_delay_seconds: float = 3.0
+    data_dir: Path = Path("data")
+
+
+settings = Settings()

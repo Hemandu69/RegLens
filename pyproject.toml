@@ -1,0 +1,59 @@
+[project]
+name = "reglens"
+version = "0.1.0"
+description = "RBI regulation tracker and research assistant (workspace root)"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["core", "api", "ingest", "eval"]
+
+[tool.uv.sources]
+reglens-core = { workspace = true }
+reglens-api = { workspace = true }
+reglens-ingest = { workspace = true }
+reglens-eval = { workspace = true }
+# PyPI's Linux torch is the CUDA build (~2-3 GB). We only need CPU inference.
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "httpx>=0.28",
+    "reglens-core",
+    "reglens-api",
+    "reglens-ingest",
+    "reglens-eval",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["reglens_core", "reglens_api", "reglens_ingest", "reglens_eval"]
+
+[tool.ruff.lint.per-file-ignores]
+"core/migrations/versions/*.py" = ["E501"]
+"ingest/tests/rbi_fakes.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["core/tests", "api/tests", "ingest/tests", "eval/tests"]
+addopts = "--import-mode=importlib"
+pythonpath = ["ingest/tests"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"

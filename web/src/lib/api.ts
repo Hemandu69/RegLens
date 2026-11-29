@@ -1,0 +1,69 @@
+/*
+  Server-side client for the RegLens API (FastAPI). Never import from a client component:
+  it signs requests with INTERNAL_API_SECRET, which must never reach a browser.
+
+  Token format (mirrors api/src/reglens_api/auth.py):
+    base64url(json payload) + "." + base64url(HMAC-SHA256(secret, that first part))
+*/
+import { createHmac } from "node:crypto";
+
+const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
+
+export type Caller = { uid: string; org: string | null } | "system" | null;
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function b64url(data: Buffer | string): string {
+  return Buffer.from(data).toString("base64url");
+}
+
+function sign(caller: Caller): string | null {
+  if (caller === null) return null;
+  const secret = process.env.INTERNAL_API_SECRET;
+  if (!secret) throw new ApiError(503, "INTERNAL_API_SECRET is not set for the web app");
+  const exp = Math.floor(Date.now() / 1000) + 120;
+  const payload =
+    caller === "system" ? { sys: true, exp } : { sub: caller.uid, org: caller.org, exp };
+  const body = b64url(JSON.stringify(payload));
+  const mac = b64url(createHmac("sha256", secret).update(body).digest());
+  return `${body}.${mac}`;
+}
+
+export async function api<T>(
+  path: string,
+  { method = "GET", body, caller = null }: { method?: string; body?: unknown; caller?: Caller } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { accept: "application/json" };
+  const token = sign(caller);
+  if (token) headers["x-reglens-user"] = token;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(503, "The RegLens API isn't reachable. Is it running?");
+  }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const data = await res.json();
+      detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+    } catch {
+      /* keep statusText */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as T;
+}

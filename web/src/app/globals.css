@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+/*
+  RegLens theme: "security print".
+  The materials of Indian banking paperwork: banknote paper and guilloche engraving
+  (genuine, verifiable), violet office-stamp ink (status), red tape (a rule changed), and a
+  yellow highlighter (the paragraph you came for).
+*/
+:root {
+  --paper: #eef2ec; /* banknote paper: cool, faintly green */
+  --paper-deep: #e2e9e2; /* panels, the answer sheet's margin */
+  --sheet: #f8faf6; /* reading surfaces */
+  --ink: #1e2a3a; /* intaglio blue-black */
+  --ink-soft: #4a5868; /* secondary text */
+  --ink-faint: #7d8a96; /* hints, rules */
+  --guilloche: #2e6f6a; /* engraving lines, links */
+  --stamp: #5a3e9e; /* violet stamp ink: primary actions, status, focus */
+  --stamp-deep: #45307c;
+  --redtape: #b3262e; /* only ever means "this rule changed" */
+  --highlight: #f2d45c; /* highlighter on the cited paragraph */
+  --rule: #cdd6cf; /* hairlines */
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-guilloche: var(--guilloche);
+  --color-stamp: var(--stamp);
+  --color-stamp-deep: var(--stamp-deep);
+  --color-redtape: var(--redtape);
+  --color-highlight: var(--highlight);
+  --color-rule: var(--rule);
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-literata), ui-serif, Georgia, serif;
+}
+
+html {
+  color-scheme: light;
+  background: var(--paper);
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  /* Security-print microlines: an almost invisible diagonal weave, like note paper */
+  background-color: var(--paper);
+  background-image:
+    repeating-linear-gradient(
+      62deg,
+      rgb(46 111 106 / 0.035) 0 1px,
+      transparent 1px 7px
+    ),
+    repeating-linear-gradient(
+      -62deg,
+      rgb(90 62 158 / 0.025) 0 1px,
+      transparent 1px 9px
+    );
+}
+
+/* Regulation text and answers: built for long reading */
+.reading {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+}
+
+/* Paragraph numbers, dates, counts: lining tabular figures, never a monospace face */
+.figures {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+::selection {
+  background: rgb(242 212 92 / 0.6);
+}
+
+:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+/* The one orchestrated moment: the guilloche rosette engraves itself on first load.
+   A conic mask sweeps round like an engraving lathe. (A stroke-dash draw-on can't be used:
+   these paths are too long for pathLength=1 and Chrome drops them entirely.) */
+@property --sweep {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+.engrave {
+  --sweep: 0deg;
+  -webkit-mask-image: conic-gradient(#000 var(--sweep), transparent calc(var(--sweep) + 18deg));
+  mask-image: conic-gradient(#000 var(--sweep), transparent calc(var(--sweep) + 18deg));
+  animation: engrave 3.2s cubic-bezier(0.5, 0.05, 0.25, 1) 0.15s forwards;
+}
+@keyframes engrave {
+  to { --sweep: 378deg; }
+}
+
+/* Loading: the small rosette turns while RegLens reads (answers an action) */
+.turning {
+  animation: turn 9s linear infinite;
+}
+@keyframes turn {
+  to { transform: rotate(360deg); }
+}
+
+/* The cited paragraph: a highlighter sweep when you arrive */
+.highlighted {
+  background-image: linear-gradient(
+    100deg,
+    rgb(242 212 92 / 0.0) 0%,
+    rgb(242 212 92 / 0.55) 3%,
+    rgb(242 212 92 / 0.45) 97%,
+    rgb(242 212 92 / 0.0) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  animation: sweep 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+@keyframes sweep {
+  from { background-size: 0% 100%; }
+  to { background-size: 100% 100%; }
+}
+
+/* Rubber stamp: inked, slightly uneven, never perfectly straight */
+.stamp {
+  color: var(--stamp);
+  border: 3px double currentColor;
+  border-radius: 6px;
+  transform: rotate(-4deg);
+  letter-spacing: 0.06em;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.9'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-size: 120px 60px;
+}
+.stamp-press {
+  animation: press 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes press {
+  from { transform: rotate(-4deg) scale(1.35); opacity: 0; }
+  to { transform: rotate(-4deg) scale(1); opacity: 1; }
+}
+
+/* Red tape: the left edge of anything about a rule that changed */
+.redtape-edge {
+  border-left: 3px solid var(--redtape);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(179 38 46 / 0.06) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+/* The answer sheet: an office note sheet with a ruled margin */
+.notesheet {
+  background:
+    linear-gradient(to right, transparent 3.25rem, rgb(179 38 46 / 0.35) 3.25rem,
+      rgb(179 38 46 / 0.35) calc(3.25rem + 1px), transparent calc(3.25rem + 1px)),
+    var(--sheet);
+}
+@media (max-width: 640px) {
+  .notesheet {
+    background:
+      linear-gradient(to right, transparent 1.25rem, rgb(179 38 46 / 0.3) 1.25rem,
+        rgb(179 38 46 / 0.3) calc(1.25rem + 1px), transparent calc(1.25rem + 1px)),
+      var(--sheet);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .engrave { animation: none; -webkit-mask-image: none; mask-image: none; }
+  .turning, .stamp-press, .highlighted { animation: none; }
+}

@@ -1,0 +1,110 @@
+export type BusinessType = "bank" | "digital_lender" | "payment_aggregator" | "ppi_issuer";
+export type Topic = "kyc" | "digital_lending" | "payment_aggregators" | "ppi";
+
+export const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
+  { value: "bank", label: "Bank" },
+  { value: "digital_lender", label: "NBFC or digital lender" },
+  { value: "payment_aggregator", label: "Payment aggregator" },
+  { value: "ppi_issuer", label: "Wallet (PPI) issuer" },
+];
+
+export type Source = {
+  label: string;
+  paragraph_id: number;
+  document_id: number;
+  para_no: string;
+  heading_path: string | null;
+  text: string;
+  document_title: string;
+  document_url: string;
+  ref_no: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  has_newer_version: boolean;
+};
+
+export type AskResult = {
+  answer_id: number | null;
+  status: "answered" | "not_covered" | "unsupported" | "unavailable";
+  question: string;
+  as_of: string;
+  claims: { text: string; sources: string[] }[];
+  missing: string;
+  sources: Source[];
+  warnings: string[];
+  reason: string | null;
+  cached: boolean;
+  provider: string | null;
+  model: string | null;
+  data_notice: string | null;
+  timings_ms: Record<string, number>;
+  disclaimer: string;
+};
+
+export type DocumentSummary = {
+  id: number;
+  title: string;
+  ref_no: string | null;
+  doc_type: string;
+  issued_on: string | null;
+  topics: string[];
+  applies_to: string[];
+  applies_to_confirmed: boolean;
+  url: string;
+  paragraphs: number;
+  amendments_approved: number;
+  amendments_pending: number;
+};
+
+export type Paragraph = {
+  id: number;
+  para_no: string;
+  heading_path: string | null;
+  text: string;
+  is_table: boolean;
+  table_data: string[][] | null;
+  effective_from: string;
+  effective_to: string | null;
+  footnotes: { marker: string; text: string; links: string[]; date: string | null }[];
+  versions: number;
+};
+
+export type DocumentOut = { document: DocumentSummary; as_of: string; paragraphs: Paragraph[] };
+
+export type History = {
+  document_id: number;
+  para_no: string;
+  versions: { id: number; text: string; effective_from: string; effective_to: string | null }[];
+  changes: {
+    action: string;
+    effective_from: string | null;
+    status: string;
+    origin: string;
+    source: string | null;
+    source_url: string | null;
+    has_old_text: boolean;
+  }[];
+  gap: boolean;
+};
+
+export type Membership = { org_id: string; name: string; slug: string; role: string };
+export type Me = { user_id: string; email: string; name: string | null; organisations: Membership[] };
+export type Org = {
+  org_id: string;
+  name: string;
+  slug: string;
+  business_types: string[];
+  role: string;
+  invite_code: string | null;
+  members: { user_id: string; email: string; name: string | null; role: string }[];
+};
+export type HistoryItem = {
+  question_id: number;
+  asked_at: string;
+  query: string;
+  as_of: string;
+  business_type: string | null;
+  status: string | null;
+  claims: number;
+  provider: string | null;
+};

@@ -1,0 +1,22 @@
+# Local development stack. Production (Oracle Cloud Always Free VM) will extend this.
+# Start:  docker compose -f infra/docker-compose.yml up -d
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: reglens
+      POSTGRES_PASSWORD: reglens
+      POSTGRES_DB: reglens
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reglens -d reglens"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

@@ -1,0 +1,272 @@
+from datetime import date
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session, sessionmaker
+
+from reglens_api import routes_documents, routes_orgs
+from reglens_api.auth import Viewer, membership_role, optional_viewer
+from reglens_core.answering import LLMProvider, answer_question, make_provider
+from reglens_core.answering.cache import DbAnswerCache
+from reglens_core.answering.chain import DbUsageStore, FallbackChain
+from reglens_core.answering.log import ensure_demo_org, log_answer
+from reglens_core.answering.prompt import label
+from reglens_core.config import settings
+from reglens_core.db import make_engine
+from reglens_core.db.vocab import BusinessType, Topic
+from reglens_core.retrieval import (
+    Embedder,
+    Filters,
+    Hit,
+    Reranker,
+    default_embedder,
+    default_reranker,
+    retrieve,
+)
+
+DISCLAIMER = "RegLens is a research assistant, not legal advice."
+
+app = FastAPI(title="RegLens API", version="0.1.0")
+
+
+@lru_cache
+def _factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=make_engine())
+
+
+def get_session():  # type: ignore[no-untyped-def]
+    # Regulations are public and shared, so search reads them with the owner role.
+    # Organisation data (questions, tracker) will use org_session() with RLS.
+    with _factory()() as s:
+        yield s
+
+
+@lru_cache
+def get_embedder() -> Embedder:
+    return default_embedder()
+
+
+@lru_cache
+def get_reranker() -> Reranker | None:
+    return default_reranker()
+
+
+@lru_cache
+def get_provider() -> LLMProvider | None:
+    # Free providers only; with LLM_CHAIN set this is a fallback chain whose daily request
+    # counts live in Postgres.
+    return make_provider(usage=DbUsageStore(_factory()))
+
+
+def get_cache() -> DbAnswerCache | None:
+    if settings.answer_cache_days <= 0:
+        return None
+    return DbAnswerCache(_factory(), settings.answer_cache_days)
+
+
+def get_factory() -> sessionmaker[Session]:
+    return _factory()
+
+
+app.include_router(routes_documents.build(get_session))
+app.include_router(routes_orgs.build(get_factory))
+
+
+class SearchHit(BaseModel):
+    paragraph_id: int
+    para_no: str
+    heading_path: str | None
+    text: str
+    document_title: str
+    document_url: str
+    ref_no: str | None
+    effective_from: date
+    effective_to: date | None
+    has_newer_version: bool
+    applies_to_confirmed: bool
+    scores: dict[str, float | int | None]
+
+
+class SearchResponse(BaseModel):
+    query: str
+    as_of: date
+    mode: str
+    hits: list[SearchHit]
+    timings_ms: dict[str, float]
+    models: dict[str, str | None]
+    disclaimer: str = DISCLAIMER
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/health/llm")
+def health_llm(
+    provider: Annotated[LLMProvider | None, Depends(get_provider)],
+) -> dict[str, object]:
+    """Which free LLM providers can answer right now (no keys or secrets)."""
+    if provider is None:
+        return {"configured": False, "entries": []}
+    if isinstance(provider, FallbackChain):
+        return {"configured": True, "chain": True, "entries": provider.status()}
+    return {
+        "configured": True,
+        "chain": False,
+        "entries": [{"entry": f"{provider.name}:{provider.model}", "available": True}],
+    }
+
+
+@app.get("/meta")
+def meta() -> dict[str, str]:
+    return {"name": "RegLens", "disclaimer": DISCLAIMER}
+
+
+@app.get("/search", response_model=SearchResponse)
+def search(
+    q: Annotated[str, Query(min_length=3, max_length=500)],
+    session: Annotated[Session, Depends(get_session)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
+    as_of: date | None = None,
+    business_type: BusinessType | None = None,
+    topic: Annotated[list[Topic] | None, Query()] = None,
+    mode: Literal["hybrid", "vector", "fts"] = "hybrid",
+    rerank: bool = True,
+    top_k: Annotated[int, Query(ge=1, le=20)] = 8,
+) -> SearchResponse:
+    """Retrieval only (no LLM): the paragraphs an answer would be built from."""
+    when = as_of or date.today()
+    if when > date.today():
+        raise HTTPException(422, "as_of can't be in the future")
+    filters = Filters(
+        as_of=when,
+        topics=tuple(t.value for t in topic or []),
+        business_type=business_type.value if business_type else None,
+    )
+    result = retrieve(
+        session, q, embedder, reranker if rerank else None, filters, top_k=top_k, mode=mode
+    )
+    return SearchResponse(
+        query=q,
+        as_of=when,
+        mode=result.mode,
+        hits=[
+            SearchHit(
+                **{k: getattr(h, k) for k in SearchHit.model_fields if k != "scores"},
+                scores={
+                    "vector_rank": h.vector_rank,
+                    "fts_rank": h.fts_rank,
+                    "rrf": round(h.rrf_score, 5),
+                    "rerank": None if h.rerank_score is None else round(h.rerank_score, 4),
+                },
+            )
+            for h in result.hits
+        ],
+        timings_ms=result.timings_ms,
+        models={"embedding": result.embedding_model, "reranker": result.reranker_model},
+    )
+
+
+# --------------------------------------------------------------------------- /ask
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+    as_of: date | None = None
+    business_type: BusinessType | None = None
+    topics: list[Topic] = Field(default_factory=list)
+
+
+class Source(BaseModel):
+    label: str
+    paragraph_id: int
+    document_id: int
+    para_no: str
+    heading_path: str | None
+    text: str
+    document_title: str
+    document_url: str
+    ref_no: str | None
+    effective_from: date
+    effective_to: date | None
+    has_newer_version: bool
+
+
+class AnswerClaim(BaseModel):
+    text: str
+    sources: list[str]  # labels into `sources`
+
+
+class AskResponse(BaseModel):
+    answer_id: int | None
+    status: Literal["answered", "not_covered", "unsupported", "unavailable"]
+    question: str
+    as_of: date
+    claims: list[AnswerClaim]
+    missing: str
+    sources: list[Source]
+    warnings: list[str]
+    reason: str | None
+    cached: bool
+    provider: str | None
+    model: str | None
+    data_notice: str | None
+    timings_ms: dict[str, float]
+    disclaimer: str = DISCLAIMER
+
+
+def _source(i: int, h: Hit) -> Source:
+    return Source(label=label(i), **{k: getattr(h, k) for k in Source.model_fields if k != "label"})
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask(
+    body: AskRequest,
+    session: Annotated[Session, Depends(get_session)],
+    factory: Annotated[sessionmaker[Session], Depends(get_factory)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
+    provider: Annotated[LLMProvider | None, Depends(get_provider)],
+    cache: Annotated[DbAnswerCache | None, Depends(get_cache)],
+    viewer: Annotated[Viewer | None, Depends(optional_viewer)],
+) -> AskResponse:
+    """Answer from the indexed paragraphs only, with a citation on every claim."""
+    when = body.as_of or date.today()
+    if when > date.today():
+        raise HTTPException(422, "as_of can't be in the future")
+    filters = Filters(
+        as_of=when,
+        topics=tuple(t.value for t in body.topics),
+        business_type=body.business_type.value if body.business_type else None,
+    )
+    result = answer_question(
+        session, body.question, provider, embedder, reranker, filters, cache=cache
+    )
+    # Signed in with an organisation: log there (membership checked); else the demo org.
+    if viewer is not None and viewer.org_id is not None:
+        with factory() as s:
+            membership_role(s, viewer, viewer.org_id)
+        org_id, user_id = viewer.org_id, viewer.user_id
+    else:
+        org_id, user_id = ensure_demo_org(factory), viewer.user_id if viewer else None
+    answer_id = log_answer(factory, org_id, result, filters, user_id=user_id)
+    return AskResponse(
+        answer_id=answer_id,
+        status=result.status,  # type: ignore[arg-type]
+        question=result.question,
+        as_of=result.as_of,
+        claims=[AnswerClaim(text=c.text, sources=c.sources) for c in result.claims],
+        missing=result.missing,
+        sources=[_source(i, h) for i, h in enumerate(result.sources)],
+        warnings=result.warnings,
+        reason=result.reason,
+        cached=result.cached,
+        provider=result.provider,
+        model=result.model,
+        data_notice=result.data_notice,
+        timings_ms=result.timings_ms,
+    )

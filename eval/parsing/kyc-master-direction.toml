@@ -1,0 +1,75 @@
+# Seeded by Claude from the page's HTML source (28 Nov 2026): para numbers and text starts
+# were read from the markup, not from parser output. Still to do: check them against the
+# rendered page in a browser, then add your own ~20 pages across documents (incl. PDFs).
+document_url = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=11566"
+checked_by = "seed (needs human review)"
+pages = "Chapter I (paras 1-3), para 18, 33A, 64"
+
+[[paragraph]]
+para_no = "1(a)"
+starts_with = "These Directions shall be called the Reserve Bank of India (Know Your Customer (KYC)) Directions, 2016."
+heading_contains = "Short Title and Commencement"
+
+[[paragraph]]
+para_no = "1(c)"
+starts_with = "The Frequently Asked Questions (FAQs) on KYC may be accessed"
+
+[[paragraph]]
+para_no = "2(a)"
+starts_with = "The provisions of these Directions shall apply to every entity regulated"
+heading_contains = "Applicability"
+
+[[paragraph]]
+para_no = "2(b)"
+starts_with = "These directions shall also apply to those branches and majority owned subsidiaries"
+
+[[paragraph]]
+para_no = "2(b)(i)"
+starts_with = "where applicable laws and regulations prohibit implementation of these guidelines"
+
+[[paragraph]]
+para_no = "2(b)(iii)"
+starts_with = "branches/ subsidiaries of foreign incorporated banks may adopt"
+
+[[paragraph]]
+para_no = "3(a)(iii)"
+starts_with = "'Authentication', in the context of Aadhaar authentication"
+heading_contains = "Definitions"
+
+[[paragraph]]
+para_no = "3(a)(iv)(a)"
+starts_with = "Where the customer is a company, the beneficial owner is the natural person(s)"
+
+[[paragraph]]
+para_no = "3(a)(iv)(a)(1)"
+starts_with = "'Controlling ownership interest' means ownership of/entitlement to more than"
+
+[[paragraph]]
+para_no = "3(a)(iv)(d)"
+starts_with = "Where the customer is a trust, the identification of beneficial owner(s)"
+
+[[paragraph]]
+para_no = "3(a)(ix)"
+starts_with = "'Digital Signature' shall have the same meaning"
+
+[[paragraph]]
+para_no = "3(a)(xi)"
+starts_with = "'Group'"
+
+[[paragraph]]
+para_no = "18(a)(i)"
+starts_with = "The RE should have complied with the RBI guidelines on minimum baseline cyber security"
+heading_contains = "V-CIP Infrastructure"
+
+[[paragraph]]
+para_no = "33A"
+starts_with = "For opening an account of an unincorporated association or a body of individuals"
+
+[[paragraph]]
+para_no = "33A(a)"
+starts_with = "Resolution of the managing body of such association or body of individuals"
+
+[[paragraph]]
+para_no = "64(A)(i)(a)"
+starts_with = "name of the originator;"
+heading_contains = "Wire Transfer"
