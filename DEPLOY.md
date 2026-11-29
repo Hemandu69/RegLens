@@ -25,7 +25,7 @@ each row before you deploy (last checked 28 Nov 2026).
 | Daily import + weekly digest | **GitHub Actions cron** (`.github/workflows/jobs.yml`, public repo) | Free for public repos; runs `reglens-worker --once daily/weekly` straight against Neon | GitHub disables scheduled workflows after 60 days with no repo activity: any push resets it |
 | Alternative for API + jobs | **Oracle Cloud Always Free VM** (`infra/docker-compose.prod.yml`) | Always on, runs the worker itself | Sign-up asks for a card for identity checks. Oracle reclaims idle Always Free VMs |
 | LLM | **Fallback chain of free APIs** (`LLM_CHAIN`): Groq (Qwen, gpt-oss), Gemini, OpenRouter `:free` models (the free list changes often), and Ollama on the VM as the last resort | Only free providers are accepted; anything that could bill is refused at startup. When one is rate-limited or at its daily cap, the next answers | Each provider sees questions it answers, and free tiers may log or train on them. Gemini stops being free if billing is enabled on its Google project. One account per provider |
-| Email digest | **Gmail SMTP** with an app password | Sends to anyone, free | ~500 emails/day; needs 2-step verification on the Gmail account |
+| Email digest | **Resend** with a domain you already own (verified in Resend), or **Gmail SMTP** with an app password | Free: Resend 100 emails/day, 3,000/month; Gmail about 500/day | Resend needs the sending domain verified (DNS records); Gmail needs 2-step verification |
 | Errors / uptime | Sentry Developer, UptimeRobot Free | Free | — |
 
 ## Traps found while checking (don't use these)
@@ -33,7 +33,7 @@ each row before you deploy (last checked 28 Nov 2026).
 | Service | Trap |
 |---|---|
 | **Render Free Postgres** | **Expires 30 days after creation**, then deleted after a 14-day grace period unless you upgrade. This is the SentinelScan-style lock-out. Use Neon instead |
-| **Resend Free** | Without a verified domain it only delivers to *your own* address. A domain costs money, so use Gmail SMTP |
+| **Resend Free without a domain** | Only delivers to *your own* address. Fine if you already own and verified a domain; don't buy one for this, use Gmail SMTP instead |
 | **Hugging Face Docker Spaces** | Docs still say free CPU, but 2026 reports and HF staff replies say Docker/Gradio Spaces now need PRO or credits |
 | Railway, Fly.io, Koyeb paid tiers, Cloud Run | Trial credits or a billing account. Not free forever |
 
@@ -110,10 +110,12 @@ Everything below is on free plans. Nothing here asks for a card except Oracle's 
 Render's free service can't run the worker (it sleeps), so the jobs run in GitHub Actions:
 
 1. GitHub repo > **Settings > Secrets and variables > Actions**.
-2. **Secrets:** `DATABASE_URL`, and for email `SMTP_USER` and `SMTP_PASSWORD` (a Gmail app
-   password).
-3. **Variables:** `RUN_JOBS_IN_ACTIONS=true`, `SITE_URL`, and `EMAIL_BACKEND=smtp` once you
-   want real emails (leave it unset for dry runs), `EMAIL_FROM`.
+2. **Secrets:** `DATABASE_URL`, and for email either `RESEND_API_KEY` (Resend) or
+   `SMTP_USER` and `SMTP_PASSWORD` (a Gmail app password).
+3. **Variables:** `RUN_JOBS_IN_ACTIONS=true`, `SITE_URL`, and once you want real emails
+   (leave it unset for dry runs) `EMAIL_BACKEND=resend` with
+   `EMAIL_FROM=RegLens <digest@your-verified-domain>`, or `EMAIL_BACKEND=smtp` with
+   `EMAIL_FROM=RegLens <you@gmail.com>`.
 4. **Actions > Scheduled jobs > Run workflow** (job `daily`) once to check it. It then runs
    every day at 07:00 IST and the digest every Monday at 08:00 IST.
 

@@ -1,5 +1,8 @@
+import { Suspense } from "react";
+
 import { AskPanel } from "@/components/AskPanel";
 import { Rosette } from "@/components/Guilloche";
+import { HowItWorks, LiveRegister } from "@/components/HomeStory";
 
 export default function Home() {
   return (
@@ -9,7 +12,9 @@ export default function Home() {
         className="pointer-events-none absolute -right-80 -top-28 hidden w-[46rem] md:block lg:-right-52 xl:-right-28"
         aria-hidden="true"
       >
-        <Rosette engrave />
+        <div className="scroll-turn">
+          <Rosette engrave />
+        </div>
       </div>
       <div className="pointer-events-none absolute -right-40 -top-6 w-[22rem] opacity-35 md:hidden" aria-hidden="true">
         <Rosette />
@@ -27,6 +32,10 @@ export default function Home() {
       </section>
 
       <AskPanel />
+      <HowItWorks />
+      <Suspense fallback={null}>
+        <LiveRegister />
+      </Suspense>
     </div>
   );
 }

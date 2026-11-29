@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Answer } from "@/components/Answer";
 import { Seal } from "@/components/Guilloche";
@@ -23,6 +23,53 @@ type State =
 
 const noSubscription = () => () => {};
 
+const TYPED = [
+  "within how many days must a customer's local address be verified?",
+  "how long must customer identification records be kept?",
+  "what is the maximum balance in a small account?",
+  "can V-CIP be used for a non-resident customer?",
+];
+const STATIC_PLACEHOLDER = `For example: ${TYPED[0]}`;
+
+/** Types example questions into the empty box's placeholder, one after another. Pauses
+ *  while the box has focus or text; static with reduced motion. */
+function useTypedPlaceholder(active: boolean): string {
+  const [text, setText] = useState(STATIC_PLACEHOLDER);
+  useEffect(() => {
+    if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let q = 0;
+    let i = 0;
+    let deleting = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const full = TYPED[q];
+      if (!deleting) {
+        i += 1;
+        setText(`For example: ${full.slice(0, i)}`);
+        if (i === full.length) {
+          deleting = true;
+          timer = setTimeout(step, 2200);
+          return;
+        }
+        timer = setTimeout(step, 34 + Math.random() * 40);
+      } else {
+        i = Math.max(0, i - 3);
+        setText(`For example: ${full.slice(0, i)}`);
+        if (i === 0) {
+          deleting = false;
+          q = (q + 1) % TYPED.length;
+          timer = setTimeout(step, 400);
+          return;
+        }
+        timer = setTimeout(step, 18);
+      }
+    };
+    timer = setTimeout(step, 1600);
+    return () => clearTimeout(timer);
+  }, [active]);
+  return active ? text : STATIC_PLACEHOLDER;
+}
+
 export function AskPanel() {
   const [question, setQuestion] = useState("");
   // "Today" is read only in the browser: a prerendered page mustn't freeze a date.
@@ -34,6 +81,8 @@ export function AskPanel() {
   const [business, setBusiness] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
   const resultRef = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState(false);
+  const placeholder = useTypedPlaceholder(!focused && question === "" && state.kind !== "asking");
 
   async function ask(text: string) {
     const q = text.trim();
@@ -76,8 +125,12 @@ export function AskPanel() {
           <label htmlFor="question" className="sr-only">
             Your question
           </label>
+          <span id="question-hint" className="sr-only">
+            Ask about RBI KYC, digital lending, payment aggregator or prepaid instrument rules.
+          </span>
           <textarea
             id="question"
+            aria-describedby="question-hint"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
@@ -88,7 +141,9 @@ export function AskPanel() {
             }}
             rows={2}
             maxLength={1000}
-            placeholder="For example: within how many days must a customer's local address be verified?"
+            placeholder={placeholder}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             className="block min-h-[6.5rem] w-full resize-none rounded-xl bg-transparent px-4 pb-2 pt-4 text-lg sm:min-h-0 leading-snug text-ink placeholder:text-ink-faint focus:outline-none"
           />
           <div className="flex flex-wrap items-end gap-3 border-t border-rule px-3 pb-1 pt-3">

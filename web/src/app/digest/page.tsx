@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { Postmark, Seal } from "@/components/Guilloche";
 import { TiedFile } from "@/components/Illustrations";
+import { Reveal } from "@/components/Reveal";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { BUSINESS_TYPES, type BusinessType } from "@/lib/types";
@@ -286,10 +287,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-8">
+    <Reveal as="section" className="mt-8">
       <h2 className={`mb-3 font-sans text-sm font-bold ${tone}`}>{title}</h2>
       <ul className="space-y-4">{children}</ul>
-    </section>
+    </Reveal>
   );
 }
 

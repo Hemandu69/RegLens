@@ -24,8 +24,10 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       EMAIL_BACKEND: ${{ vars.EMAIL_BACKEND || 'file' }}
       EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       SITE_URL: ${{ vars.SITE_URL }}
       SCRAPER_USER_AGENT: ${{ vars.SCRAPER_USER_AGENT || 'RegLens/0.1 (research tool)' }}
     steps:
