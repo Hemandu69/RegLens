@@ -27,18 +27,18 @@ export async function Account() {
       <Link href="/tracker" className="rounded px-2 py-2 text-ink-soft hover:text-ink sm:px-3">
         Tracker
       </Link>
-      <Link href="/history" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink sm:inline">
+      <Link href="/history" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink lg:inline">
         History
       </Link>
       <Link
         href="/org"
-        className="ml-1 flex items-center gap-2 rounded-full border border-ink/15 py-1 pl-1 pr-3 hover:border-stamp"
+        className="ml-1 flex shrink-0 items-center gap-2 rounded-full border border-ink/15 py-1 pl-1 pr-3 hover:border-stamp"
         title={name}
       >
         <span className="figures grid h-7 w-7 place-items-center rounded-full bg-stamp text-xs font-bold text-white">
           {initials}
         </span>
-        <span className="hidden text-ink sm:inline">Organisation</span>
+        <span className="hidden text-ink lg:inline">Organisation</span>
       </Link>
       <form
         action={async () => {
@@ -46,7 +46,7 @@ export async function Account() {
           await signOut({ redirectTo: "/" });
         }}
       >
-        <button type="submit" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink sm:inline">
+        <button type="submit" className="hidden rounded px-3 py-2 text-ink-soft hover:text-ink lg:inline">
           Sign out
         </button>
       </form>

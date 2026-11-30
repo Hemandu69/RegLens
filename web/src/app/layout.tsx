@@ -44,7 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <LensMark className="h-8 w-8 transition-transform duration-300 group-hover:-rotate-12" />
               <span className="text-[1.35rem] font-extrabold tracking-[-0.02em]">RegLens</span>
             </Link>
-            <nav aria-label="Main" className="ml-auto flex items-center gap-0 text-[0.95rem] sm:gap-2">
+            <nav aria-label="Main" className="ml-auto flex items-center gap-0 whitespace-nowrap text-[0.95rem] sm:gap-2">
               <Link href="/" className="rounded px-2 py-2 text-ink-soft hover:text-ink sm:px-3">
                 Ask
               </Link>
