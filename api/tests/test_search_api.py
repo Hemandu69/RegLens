@@ -7,7 +7,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from reglens_api.main import DISCLAIMER, app, get_embedder, get_reranker, get_session
+from reglens_api.main import (
+    DISCLAIMER,
+    app,
+    get_cache,
+    get_embedder,
+    get_factory,
+    get_reranker,
+    get_session,
+)
 from reglens_core.db.models import Document, Paragraph
 from reglens_core.retrieval import HashEmbedder
 from reglens_ingest.embed import embed_pending
@@ -42,9 +50,14 @@ def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
         with session_factory() as s:
             yield s
 
+    # Every way the app reaches a database points at the test database: /ask also logs the
+    # question (get_factory) and reads the answer cache (get_cache). Missing those once sent
+    # test writes to the developer's own database and failed CI, where it doesn't exist.
     app.dependency_overrides.update(
         {
             get_session: session,
+            get_factory: lambda: session_factory,
+            get_cache: lambda: None,
             get_embedder: HashEmbedder,
             get_reranker: lambda: None,
         }
