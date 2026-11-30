@@ -75,7 +75,15 @@ def _is_heading(tag: Tag) -> bool:
     classes = tag.get("class") or []
     if "head" in classes or tag.name in {"h1", "h2", "h3", "h4", "h5", "h6"}:
         return True
-    return tag.find(class_="head", recursive=False) is not None and len(tag.get_text()) < 200
+    heads = tag.find_all(class_="head", recursive=False)
+    total = len(" ".join(tag.get_text(" ").split()))
+    if not heads or total >= 200:
+        return False
+    # A heading is (nearly) all highlighted: "(iv) <b>'Beneficial Owner (BO)'</b>:". A
+    # sentence with a highlighted term in it is a definition, i.e. text: "(ii) <b>'Act'</b>
+    # and <b>'Rules'</b> mean the Prevention of Money-Laundering Act, 2002 and ...".
+    highlighted = sum(len(" ".join(h.get_text(" ").split())) for h in heads)
+    return total - highlighted <= max(12, highlighted // 2)
 
 
 def _is_toc(table: Tag) -> bool:

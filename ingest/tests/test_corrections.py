@@ -75,3 +75,41 @@ def test_manual_pdf_list_skips_repealed_and_already_read(factory: sessionmaker[S
                         position=1, effective_from=date(2020, 1, 1)))  # fmt: skip
         wanted_id = wanted.id
     assert [d.id for d in documents_needing_files(factory)] == [wanted_id]
+
+
+def test_reparse_only_until_done_and_only_while_unreviewed(
+    factory: sessionmaker[Session],
+) -> None:
+    from datetime import UTC, datetime
+
+    from reglens_core.db.models import Obligation
+    from reglens_ingest.corrections import due_reparses
+
+    url = f"https://example.test/{uuid.uuid4().hex}"
+    cutoff = datetime(2026, 11, 30, tzinfo=UTC)
+    fix = [Correction(url, "parser fix", reparse_if_parsed_before=cutoff)]
+    with factory.begin() as s:
+        d = _doc(s, url, parsed_at=datetime(2026, 11, 29, tzinfo=UTC))
+        p = Paragraph(
+            document_id=d.id, para_no="5", text="Definitions.", position=1,
+            effective_from=date(2025, 11, 28),
+        )  # fmt: skip
+        s.add(p)
+        s.flush()
+        ob = Obligation(
+            paragraph_id=p.id, actor="NBFCs", action="keep records", evidence="keep records",
+            extracted_by="rule", status="pending_review",
+        )  # fmt: skip
+        s.add(ob)
+        s.flush()
+        doc_id, ob_id = d.id, ob.id
+    assert due_reparses(factory, fix) == [doc_id]  # parsed before the fix, nothing reviewed
+
+    with factory.begin() as s:
+        s.get_one(Obligation, ob_id).status = "approved"
+    assert due_reparses(factory, fix) == []  # reviewed work is never thrown away
+
+    with factory.begin() as s:
+        s.get_one(Obligation, ob_id).status = "pending_review"
+        s.get_one(Document, doc_id).parsed_at = datetime(2026, 12, 1, tzinfo=UTC)
+    assert due_reparses(factory, fix) == []  # already re-parsed

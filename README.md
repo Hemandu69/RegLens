@@ -17,7 +17,10 @@ overnight; during Indian working hours a scheduled ping keeps it awake).
   The 2016 direction, its amending circulars and 142 reviewed changes are kept for questions
   about earlier dates and never used for later ones. KYC directions for other kinds of bank
   (small finance, payments, regional rural, co-operative), AIFIs and ARCs aren't covered yet.
-- Digital Lending Directions, 2025
+- Digital lending: Chapter III of the NBFC and the Commercial Banks Credit Facilities
+  Directions, 2025, which replaced the Digital Lending Directions, 2025 when RBI withdrew
+  them on 28 Nov 2025 (RBI/2025-26/100, Annex item 43; kept for earlier dates). The rest of
+  both Credit Facilities directions is indexed too.
 - Regulation of Payment Aggregators Directions, 2025 (updated to 11 Nov 2026)
 - Master Directions on Prepaid Payment Instruments, 2021 (updated to 30 Sep 2026)
 

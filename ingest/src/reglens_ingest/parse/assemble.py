@@ -136,6 +136,18 @@ class Assembler:
             return
         if not self.started:
             return  # front matter: ref no, date, document title, "Contents"
+        if label and any(
+            n.kind == self._disambiguate(label.kind, label.label, label.style)
+            and n.style == label.style
+            for n in self.stack
+            if n.kind != "decimal"
+        ):
+            # A sibling of an open list item that only looks like a heading, e.g. RBI's 2025
+            # definitions: "(1) Terms ...:" then "(i) <b>'Aadhaar number'</b> ...". It
+            # continues that list (5(1)(ii)), like a plain item would.
+            self.started = True
+            self._open(label.kind, label.label, b, title=label.rest, style=label.style)
+            return
         if label:  # a bold "(a) Something" line: a labelled heading starts a new branch
             while self.stack and self.stack[-1].kind != "decimal":  # directly under "18."
                 self.stack.pop()

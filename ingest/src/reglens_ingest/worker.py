@@ -47,7 +47,7 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
     from reglens_core.retrieval import default_embedder
     from reglens_ingest.amendments.pipeline import circular_links, footnote_links
     from reglens_ingest.cli import _client
-    from reglens_ingest.corrections import correct_and_track
+    from reglens_ingest.corrections import correct_and_track, due_reparses
     from reglens_ingest.embed import embed_pending
     from reglens_ingest.importer import import_feeds
     from reglens_ingest.obligations import extract
@@ -59,9 +59,11 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
         stats = import_feeds(factory, client, settings.data_dir, download_pdfs=True)
         out["imported"] = stats.new
         out["corrections"] = correct_and_track(factory, client, settings.data_dir)
-        for doc_id in documents_to_parse(factory):
+        redo = due_reparses(factory)  # corrections.py: parser fixes for unreviewed documents
+        todo = documents_to_parse(factory)
+        for doc_id in todo + [d for d in redo if d not in todo]:
             try:
-                parse_document(factory, doc_id, client, settings.data_dir)
+                parse_document(factory, doc_id, client, settings.data_dir, force=doc_id in redo)
                 out["parsed"].append(doc_id)
             except (FileNotFoundError, ParseRefused) as exc:
                 out["parse_failed"] += 1

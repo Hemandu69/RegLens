@@ -89,3 +89,33 @@ def test_data_tables_keep_rows() -> None:
     out, _ = _parse()
     table = next(p for p in out.paragraphs if p.is_table)
     assert table.table_data == [["Account type", "Limit"], ["Small account", "Rs 50,000"]]
+
+
+RBI_2025_DEFINITIONS = """<html><body><table class="tablebg"><tr><td>
+<p class="head">CHAPTER I<br/>PRELIMINARY</p>
+<p>5. In these Directions, unless the context otherwise requires, the following meanings are
+assigned to the terms herein:</p>
+<p>(1) Terms bearing meaning assigned in terms of the Act:</p>
+<p>(i) <span class="head">'Aadhaar number'</span> shall have the meaning assigned to it in
+clause (a) of section 2 of the Aadhaar Act, 2016.</p>
+<p>(ii) <span class="head">'Act'</span> and <span class="head">'Rules'</span> mean the
+Prevention of Money-Laundering Act, 2002 and its Rules.</p>
+<p>(iii) <span class="head">'Beneficial Owner (BO)'</span>:</p>
+<p>(a) Where the customer is a company, the beneficial owner is the natural person.</p>
+<p>(2) Unless the context otherwise requires, terms shall bear the meanings below:</p>
+<p>(i) <span class="head">'Customer'</span> means a person engaged in a financial
+transaction with an NBFC.</p>
+<p>6. Know Your Customer Policy.</p>
+</td></tr></table></body></html>"""
+
+
+def test_definitions_with_highlighted_terms_keep_their_numbers_and_text() -> None:
+    blocks, notes = html_blocks(RBI_2025_DEFINITIONS.encode())
+    out = assemble(blocks, notes)
+    paras = {p.para_no: p for p in out.paragraphs}
+    assert "#2" not in "".join(paras)  # the two definition lists don't collide
+    assert "5(1)(ii)" in paras and "'Act' and 'Rules' mean" in paras["5(1)(ii)"].text
+    assert "Aadhaar Act" in paras["5(1)(i)"].text
+    assert "5(1)(iii)(a)" in paras  # a highlighted title alone is still a heading
+    assert "5(2)(i)" in paras and "financial transaction" in paras["5(2)(i)"].text
+    assert "6" in paras

@@ -13,14 +13,14 @@ its paragraphs for questions about earlier dates; search and the queues skip it 
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from reglens_core.db.models import Document
+from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
 from reglens_core.db.vocab import BusinessType as B
-from reglens_core.db.vocab import Topic
+from reglens_core.db.vocab import ReviewStatus, Topic
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,9 @@ class Correction:
     topics: tuple[str, ...] | None = None
     applies_to: tuple[str, ...] | None = None  # set means confirmed by a person (us, here)
     track: bool = False  # import the page if this database doesn't hold it yet
+    # Re-parse once if last parsed before this moment (a parser fix that changes its
+    # numbering), but only while none of its work has been reviewed.
+    reparse_if_parsed_before: datetime | None = None
 
 
 # RBI/2025-26/101 (28 Nov 2025) repealed the 2016 KYC Master Direction "as updated from time
@@ -78,6 +81,33 @@ CORRECTIONS: list[Correction] = [
         issued_on=KYC_2016_REPEALED,
         topics=(Topic.KYC.value,),
         applies_to=(B.DIGITAL_LENDER.value,),
+        track=True,
+        # Parsed before the definitions fix (30 Nov 2026): "(ii) 'Act' and 'Rules' mean ..."
+        # was read as a heading, so definitions went missing and 22 numbers were duplicated.
+        reparse_if_parsed_before=datetime(2026, 11, 30, 20, 0, tzinfo=UTC),
+    ),
+    # RBI/2025-26/100 (28 Nov 2025) withdrew 9,445 circulars into 244 entity-wise Master
+    # Directions; item 43 of its Annex is the Digital Lending Directions, 2025. Digital
+    # lending now sits in Chapter III of each kind of lender's Credit Facilities Directions.
+    Correction(
+        NOTE + "12848&Mode=0",
+        "Digital Lending Directions, 2025: withdrawn by RBI/2025-26/100 (Annex item 43)",
+        withdrawn_on=KYC_2016_REPEALED,
+    ),
+    Correction(
+        MD + "12957",
+        "NBFC - Credit Facilities Directions, 2025 (digital lending is its Chapter III)",
+        issued_on=KYC_2016_REPEALED,
+        topics=(Topic.DIGITAL_LENDING.value,),
+        applies_to=(B.DIGITAL_LENDER.value,),
+        track=True,
+    ),
+    Correction(
+        MD + "13156",
+        "Commercial Banks - Credit Facilities Directions, 2025 (digital lending: Chapter III)",
+        issued_on=KYC_2016_REPEALED,
+        topics=(Topic.DIGITAL_LENDING.value,),
+        applies_to=(B.BANK.value,),
         track=True,
     ),
 ]
@@ -139,3 +169,41 @@ def correct_and_track(factory, client, data_dir) -> dict[str, list[str]]:  # typ
         import_urls(factory, client, data_dir, first.to_import, download_pdfs=True)
     second = apply_corrections(factory)
     return {"applied": first.applied + second.applied, "imported": first.to_import}
+
+
+def due_reparses(
+    factory: sessionmaker[Session], corrections: list[Correction] | None = None
+) -> list[int]:
+    """Documents a correction asks to re-parse that nobody has reviewed anything in yet."""
+    out = []
+    with factory() as s:
+        for c in corrections if corrections is not None else CORRECTIONS:
+            if c.reparse_if_parsed_before is None:
+                continue
+            doc = _find(s, c.url)
+            if doc is None or doc.parsed_at is None or doc.parsed_at >= c.reparse_if_parsed_before:
+                continue
+            paras = select(Paragraph.id).where(Paragraph.document_id == doc.id)
+            reviewed = s.scalar(
+                select(func.count())
+                .select_from(Obligation)
+                .where(
+                    Obligation.paragraph_id.in_(paras),
+                    Obligation.status != ReviewStatus.PENDING_REVIEW.value,
+                )
+            ) or s.scalar(
+                select(func.count())
+                .select_from(Amendment)
+                .where(
+                    Amendment.status == ReviewStatus.APPROVED.value,
+                    or_(
+                        Amendment.source_paragraph_id.in_(paras),
+                        Amendment.resulting_paragraph_id.in_(paras),
+                    ),
+                )
+            )
+            if reviewed:
+                log.warning("not re-parsing document %s: some of its work is reviewed", doc.id)
+                continue
+            out.append(doc.id)
+    return out
