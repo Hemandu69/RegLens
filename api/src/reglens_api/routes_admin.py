@@ -17,6 +17,7 @@ from reglens_core.db.models import (
     Amendment,
     Answer,
     Chunk,
+    ContactMessage,
     Document,
     EvalRun,
     Job,
@@ -205,6 +206,22 @@ def build(get_session) -> APIRouter:  # type: ignore[no-untyped-def]
                 for p, m, r, rl in usage
             ],
             "digest": _job(last("weekly_digest", None)),
+            # The contact form stores every message before emailing it: a gap between
+            # received and emailed means the mail settings (CONTACT_TO, Resend) need a look.
+            "contact": {
+                "received_7d": s.scalar(
+                    select(func.count(ContactMessage.id)).where(
+                        ContactMessage.created_at >= week_ago
+                    )
+                ),
+                "not_emailed_7d": s.scalar(
+                    select(func.count(ContactMessage.id)).where(
+                        ContactMessage.created_at >= week_ago, ContactMessage.emailed.is_(False)
+                    )
+                ),
+                "contact_to_set": bool(settings.contact_to.strip()),
+                "email_backend": settings.email_backend,
+            },
             "evals": evals,
         }
 

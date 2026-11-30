@@ -251,3 +251,39 @@ body {
   animation: blink 1s steps(1) infinite;
 }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* Contact form: the message folds into a paper plane and flies off (answers "Send") */
+@media (prefers-reduced-motion: no-preference) {
+  .note-fold {
+    transform-origin: 50% 60%;
+    animation: note-fold 0.95s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+  }
+  .plane-fly {
+    opacity: 0;
+    offset-path: path("M 0 0 C 60 -10 120 -70 170 -110 S 300 -190 380 -230");
+    offset-rotate: auto 8deg;
+    animation: plane-fly 1s cubic-bezier(0.45, 0, 0.6, 1) 0.75s forwards;
+  }
+  .plane-trail {
+    stroke-dasharray: 2 7;
+    stroke-dashoffset: 0;
+    clip-path: inset(0 100% 0 0);
+    animation: plane-trail 1s cubic-bezier(0.45, 0, 0.6, 1) 0.75s forwards;
+  }
+}
+@keyframes note-fold {
+  0%   { transform: perspective(700px) rotateX(0) scale(1); opacity: 1; }
+  35%  { transform: perspective(700px) rotateX(62deg) scale(0.92); }
+  60%  { transform: perspective(700px) rotateX(78deg) rotateZ(-18deg) scale(0.42); opacity: 1; }
+  80%  { transform: perspective(700px) rotateX(85deg) rotateZ(-30deg) scale(0.16); opacity: 0.4; }
+  100% { transform: perspective(700px) rotateX(85deg) rotateZ(-30deg) scale(0.1); opacity: 0; }
+}
+@keyframes plane-fly {
+  0%   { offset-distance: 0%; opacity: 1; scale: 0.7; }
+  15%  { opacity: 1; scale: 1; }
+  85%  { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; scale: 0.55; }
+}
+@keyframes plane-trail {
+  to { clip-path: inset(0 0 0 0); }
+}

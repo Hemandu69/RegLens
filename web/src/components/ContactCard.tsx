@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 
-import { Postmark } from "@/components/Guilloche";
+import { Postmark, WaveBand } from "@/components/Guilloche";
 import { LensMascot } from "@/components/Illustrations";
 import { Reveal } from "@/components/Reveal";
 
-type State = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };
+type State =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "flying"; note: string; from: string }
+  | { kind: "sent" }
+  | { kind: "error"; message: string };
 
 /** Questions and feedback, as a postcard. Delivered to the owner's inbox by the API. */
 export function ContactCard() {
@@ -27,8 +32,15 @@ export function ContactCard() {
         }),
       });
       if (res.ok) {
-        setState({ kind: "sent" });
+        const note = String(data.get("message") ?? "").trim();
+        const from = String(data.get("name") ?? "").trim() || String(data.get("email") ?? "");
         form.reset();
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          setState({ kind: "sent" });
+        } else {
+          setState({ kind: "flying", note, from });
+          window.setTimeout(() => setState((s) => (s.kind === "flying" ? { kind: "sent" } : s)), 1900);
+        }
       } else {
         const body = await res.json().catch(() => ({}));
         setState({ kind: "error", message: body.detail ?? "Couldn't send right now. Try again in a minute." });
@@ -58,7 +70,9 @@ export function ContactCard() {
 
           <div className="relative p-7 sm:p-9">
             <Postmark top="RBI" bottom="POST" className="pointer-events-none absolute -right-6 -top-6 w-36 opacity-70" />
-            {state.kind === "sent" ? (
+            {state.kind === "flying" ? (
+              <Flight note={state.note} from={state.from} />
+            ) : state.kind === "sent" ? (
               <div role="status" className="flex h-full flex-col justify-center gap-3 py-8">
                 <span className="stamp stamp-press self-start px-3 py-1 font-sans text-lg font-extrabold">Sent</span>
                 <p className="text-ink">Thanks, your message is on its way. We&rsquo;ll reply to your email.</p>
@@ -115,5 +129,32 @@ export function ContactCard() {
         </div>
       </Reveal>
     </section>
+  );
+}
+
+/** The message as a little cheque-style note that folds into a paper plane and flies off. */
+function Flight({ note, from }: { note: string; from: string }) {
+  return (
+    <div className="relative h-64" role="status" aria-label="Sending your message">
+      <div className="note-fold absolute inset-x-2 top-6 overflow-hidden rounded-lg border border-ink/20 bg-paper shadow-[0_14px_30px_-18px_rgb(30_42_58/0.5)]">
+        <div className="flex items-center justify-between border-b border-dashed border-ink/20 px-4 py-2 font-sans text-[0.7rem] font-bold text-stamp">
+          <span>RegLens Post</span>
+          <span className="figures text-ink-faint">No. {String(note.length).padStart(4, "0")}</span>
+        </div>
+        <WaveBand className="h-5 w-full text-guilloche/60" />
+        <div className="space-y-1.5 px-4 pb-4 pt-2">
+          <p className="font-sans text-[0.72rem] text-ink-faint">Pay attention to: the RegLens team</p>
+          <p className="reading line-clamp-2 text-[0.9rem] text-ink">{note}</p>
+          <p className="text-right font-sans text-[0.72rem] italic text-ink-soft">from {from}</p>
+        </div>
+      </div>
+      <svg className="pointer-events-none absolute left-1/2 top-1/2 h-[260px] w-[420px] -translate-y-[60%] overflow-visible" aria-hidden="true">
+        <path className="plane-trail" d="M 0 130 C 60 120 120 60 170 20 S 300 -60 380 -100" fill="none" stroke="var(--stamp)" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <svg viewBox="0 0 48 32" className="plane-fly absolute left-1/2 top-1/2 h-9 w-12 text-stamp" aria-hidden="true">
+        <path d="M2 16 L46 2 L30 30 L22 20 Z" fill="var(--sheet)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M22 20 L46 2 M22 20 L20 29 L27 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+    </div>
   );
 }

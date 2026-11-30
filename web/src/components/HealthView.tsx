@@ -48,6 +48,7 @@ export type Health = {
     rate_limited: number;
   }[];
   digest: JobOut;
+  contact?: { received_7d: number; not_emailed_7d: number; contact_to_set: boolean; email_backend: string };
   evals: Record<
     string,
     { key: string; label: string; value: number; at: string; git_sha: string }[]
@@ -191,6 +192,24 @@ export function HealthView({ h }: { h: Health }) {
             </dd>
             <dt className="text-ink-faint">PDFs to fetch by hand</dt>
             <dd>{h.imports.waiting_for_pdf}</dd>
+            {h.contact && (
+              <>
+                <dt className="text-ink-faint">Contact messages, 7 days</dt>
+                <dd>
+                  {h.contact.received_7d} received
+                  {h.contact.not_emailed_7d > 0 && (
+                    <span className="block font-semibold text-redtape">
+                      {h.contact.not_emailed_7d} not emailed:{" "}
+                      {!h.contact.contact_to_set
+                        ? "CONTACT_TO isn't set on the API"
+                        : h.contact.email_backend !== "resend" && h.contact.email_backend !== "smtp"
+                          ? `EMAIL_BACKEND is "${h.contact.email_backend}", so nothing is sent`
+                          : "check the API logs for \"email not sent\""}
+                    </span>
+                  )}
+                </dd>
+              </>
+            )}
           </dl>
           {h.failures.length > 0 && (
             <>
