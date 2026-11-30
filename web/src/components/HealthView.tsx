@@ -263,9 +263,11 @@ export function HealthView({ h }: { h: Health }) {
       </section>
 
       <p className="text-sm text-ink-faint">
-        Review queues are worked from the command line (
-        <code>reglens-ingest review</code> and{" "}
-        <code>reglens-ingest obligations</code>).{" "}
+        Work the review queues in the browser:{" "}
+        <Link href="/admin/review" className="font-semibold text-stamp underline decoration-1 underline-offset-4">
+          open the review queue
+        </Link>
+        .{" "}
         <Link
           href="/digest"
           className="underline decoration-1 underline-offset-4"

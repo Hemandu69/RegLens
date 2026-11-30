@@ -1,0 +1,312 @@
+"""The review queues, for admins (ADMIN_EMAILS): nothing extracted is trusted until a person
+approves it (hard rule 3). This is the browser version of `reglens-ingest review` and
+`reglens-ingest obligations`.
+
+- GET  /admin/review/summary                     counts per queue
+- GET  /admin/review/obligations?document_id=&status=&offset=&limit=
+- POST /admin/review/obligations/{id}            approve | reject | edit
+- POST /admin/review/obligations/bulk            approve or reject many at once
+- GET  /admin/review/amendments?status=
+- POST /admin/review/amendments/{id}             approve | reject | edit
+- GET  /admin/review/documents                   which businesses each document binds
+- POST /admin/review/documents/{id}              set and confirm applies_to
+
+Approving an amendment can add paragraph versions; their search chunks are built straight
+away so search never lags behind a reviewer's decision.
+"""
+
+import logging
+from datetime import date
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from reglens_api.auth import Viewer, require_viewer
+from reglens_api.routes_admin import is_admin
+from reglens_core import obligations as ob_review
+from reglens_core.amendments import ReviewError
+from reglens_core.amendments import approve as am_approve
+from reglens_core.amendments import edit as am_edit
+from reglens_core.amendments import reject as am_reject
+from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
+from reglens_core.db.vocab import BusinessType, ReviewStatus
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/admin/review")
+
+Status = Literal["pending_review", "approved", "rejected"]
+
+
+class ObligationEdit(BaseModel):
+    actor: str | None = Field(default=None, max_length=200)
+    action: str | None = Field(default=None, max_length=2000)
+    deadline_text: str | None = Field(default=None, max_length=200)
+    deadline_date: date | None = None
+    applies_to: list[BusinessType] | None = None
+
+
+class Decision(BaseModel):
+    decision: Literal["approve", "reject", "edit"]
+    note: str | None = Field(default=None, max_length=1000)
+    fields: ObligationEdit | None = None
+
+
+class BulkDecision(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AmendmentEdit(BaseModel):
+    new_text: str | None = None
+    target_para_no: str | None = Field(default=None, max_length=60)
+    effective_from: date | None = None
+    action: Literal["amend", "substitute", "insert", "delete"] | None = None
+
+
+class AmendmentDecision(BaseModel):
+    decision: Literal["approve", "reject", "edit"]
+    note: str | None = Field(default=None, max_length=1000)
+    fields: AmendmentEdit | None = None
+
+
+class Applicability(BaseModel):
+    applies_to: list[BusinessType]
+
+
+def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-def]
+    Factory = Annotated[sessionmaker[Session], Depends(get_factory)]  # noqa: N806
+
+    def admin(viewer: Annotated[Viewer, Depends(require_viewer)], factory: Factory) -> UUID:
+        with factory() as s:
+            if not is_admin(s, viewer):
+                raise HTTPException(403, "admins only (ADMIN_EMAILS)")
+        return viewer.user_id
+
+    Admin = Annotated[UUID, Depends(admin)]  # noqa: N806
+
+    @router.get("/summary")
+    def summary(_: Admin, factory: Factory) -> dict[str, Any]:
+        with factory() as s:
+            pending = ReviewStatus.PENDING_REVIEW.value
+            per_doc = s.execute(
+                select(Document.id, Document.title, func.count(Obligation.id))
+                .join(Paragraph, Paragraph.document_id == Document.id)
+                .join(Obligation, Obligation.paragraph_id == Paragraph.id)
+                .where(Obligation.status == pending)
+                .group_by(Document.id, Document.title)
+                .order_by(func.count(Obligation.id).desc())
+            ).all()
+            return {
+                "obligations": s.scalar(
+                    select(func.count(Obligation.id)).where(Obligation.status == pending)
+                ),
+                "amendments": s.scalar(
+                    select(func.count(Amendment.id)).where(Amendment.status == pending)
+                ),
+                "documents_unconfirmed": s.scalar(
+                    select(func.count(Document.id)).where(
+                        func.cardinality(Document.topics) > 0,
+                        Document.applies_to_confirmed.is_(False),
+                    )
+                ),
+                "obligations_by_document": [
+                    {"document_id": i, "title": t, "pending": n} for i, t, n in per_doc
+                ],
+            }
+
+    @router.get("/obligations")
+    def obligations(
+        _: Admin,
+        factory: Factory,
+        status: Status = "pending_review",
+        document_id: int | None = None,
+        offset: int = 0,
+        limit: int = 30,
+    ) -> dict[str, Any]:
+        limit = min(max(limit, 1), 100)
+        with factory() as s:
+            q = (
+                select(Obligation, Paragraph, Document.title)
+                .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+                .join(Document, Document.id == Paragraph.document_id)
+                .where(Obligation.status == status)
+            )
+            if document_id is not None:
+                q = q.where(Paragraph.document_id == document_id)
+            total = s.scalar(select(func.count()).select_from(q.subquery()))
+            rows = s.execute(
+                q.order_by(Paragraph.document_id, Paragraph.position, Obligation.id)
+                .offset(max(offset, 0))
+                .limit(limit)
+            ).all()
+            return {
+                "total": total,
+                "items": [
+                    {
+                        "id": o.id,
+                        "actor": o.actor,
+                        "action": o.action,
+                        "deadline_text": o.deadline_text,
+                        "deadline_date": o.deadline_date,
+                        "applies_to": o.applies_to,
+                        "extracted_by": o.extracted_by,
+                        "status": o.status,
+                        "review_note": o.review_note,
+                        "document_id": p.document_id,
+                        "document_title": title,
+                        "paragraph_id": p.id,
+                        "para_no": p.para_no,
+                        "chapter": (p.heading_path or "").split(" > ")[0] or None,
+                        "paragraph_text": p.text,
+                    }
+                    for o, p, title in rows
+                ],
+            }
+
+    def _decide(factory: sessionmaker[Session], oid: int, body: Decision, reviewer: UUID) -> None:
+        if body.decision == "edit" or body.fields:
+            fields = body.fields.model_dump(exclude_unset=True) if body.fields else {}
+            if "applies_to" in fields:
+                fields["applies_to"] = [b.value for b in fields["applies_to"] or []]
+            if fields:
+                ob_review.edit(factory, oid, **fields)
+        if body.decision == "approve":
+            ob_review.approve(factory, oid, body.note, reviewer)
+        elif body.decision == "reject":
+            ob_review.reject(factory, oid, body.note or "", reviewer)
+
+    @router.post("/obligations/bulk")
+    def obligations_bulk(body: BulkDecision, reviewer: Admin, factory: Factory) -> dict[str, int]:
+        done = 0
+        try:
+            for oid in body.ids:
+                _decide(factory, oid, Decision(decision=body.decision, note=body.note), reviewer)
+                done += 1
+        except ob_review.ObligationReviewError as exc:
+            raise HTTPException(422, f"stopped after {done}: {exc}") from exc
+        return {"done": done}
+
+    @router.post("/obligations/{obligation_id}")
+    def obligation_decide(
+        obligation_id: int, body: Decision, reviewer: Admin, factory: Factory
+    ) -> dict[str, str]:
+        try:
+            _decide(factory, obligation_id, body, reviewer)
+        except ob_review.ObligationReviewError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        with factory() as s:
+            return {"status": s.get_one(Obligation, obligation_id).status}
+
+    @router.get("/amendments")
+    def amendments(_: Admin, factory: Factory, status: Status = "pending_review") -> list[Any]:
+        with factory() as s:
+            rows = s.scalars(
+                select(Amendment)
+                .where(Amendment.status == status)
+                .order_by(Amendment.effective_from.nulls_last(), Amendment.id)
+                .limit(200)
+            ).all()
+            titles = dict(s.execute(select(Document.id, Document.title)).all())
+            out = []
+            for a in rows:
+                current = None
+                if a.target_document_id and a.target_para_no:
+                    current = s.scalar(
+                        select(Paragraph.text).where(
+                            Paragraph.document_id == a.target_document_id,
+                            Paragraph.para_no == a.target_para_no,
+                            Paragraph.effective_to.is_(None),
+                        )
+                    )
+                out.append(
+                    {
+                        "id": a.id,
+                        "origin": a.origin,
+                        "action": a.action,
+                        "status": a.status,
+                        "effective_from": a.effective_from,
+                        "target_document_id": a.target_document_id,
+                        "target_document_title": titles.get(a.target_document_id),
+                        "target_para_no": a.target_para_no,
+                        "source": a.source_ref_text or titles.get(a.source_document_id),
+                        "source_url": a.source_url,
+                        "evidence": a.evidence_text,
+                        "new_text": a.new_text,
+                        "old_text": a.old_text,
+                        "current_text": current,
+                        "confidence": a.confidence,
+                        "extracted_by": a.extracted_by,
+                        "review_note": a.review_note,
+                    }
+                )
+            return out
+
+    @router.post("/amendments/{amendment_id}")
+    def amendment_decide(
+        amendment_id: int, body: AmendmentDecision, reviewer: Admin, factory: Factory
+    ) -> dict[str, Any]:
+        outcome = None
+        try:
+            if body.fields:
+                fields = body.fields.model_dump(exclude_unset=True)
+                if fields:
+                    am_edit(factory, amendment_id, **fields)
+            if body.decision == "approve":
+                outcome = am_approve(factory, amendment_id, reviewer, body.note).outcome
+            elif body.decision == "reject":
+                if not (body.note or "").strip():
+                    raise ReviewError("say why it's rejected")
+                am_reject(factory, amendment_id, body.note or "", reviewer)
+        except ReviewError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        indexed = 0
+        if body.decision == "approve":
+            # New paragraph versions need search chunks now, not at the next daily job.
+            from reglens_ingest.embed import embed_pending
+
+            indexed = embed_pending(factory, get_embedder()).chunks_embedded
+        with factory() as s:
+            status = s.get_one(Amendment, amendment_id).status
+        return {"status": status, "outcome": outcome, "chunks_indexed": indexed}
+
+    @router.get("/documents")
+    def documents(_: Admin, factory: Factory) -> list[Any]:
+        with factory() as s:
+            rows = s.execute(
+                select(Document)
+                .where(func.cardinality(Document.topics) > 0)
+                .order_by(Document.applies_to_confirmed, Document.issued_on.desc().nulls_last())
+            ).scalars()
+            return [
+                {
+                    "id": d.id,
+                    "title": d.title,
+                    "ref_no": d.ref_no,
+                    "doc_type": d.doc_type,
+                    "issued_on": d.issued_on,
+                    "url": d.url,
+                    "topics": d.topics,
+                    "applies_to": d.applies_to,
+                    "applies_to_confirmed": d.applies_to_confirmed,
+                }
+                for d in rows
+            ]
+
+    @router.post("/documents/{document_id}")
+    def confirm_document(
+        document_id: int, body: Applicability, _: Admin, factory: Factory
+    ) -> dict[str, Any]:
+        with factory.begin() as s:
+            d = s.get(Document, document_id)
+            if d is None:
+                raise HTTPException(404, "no such document")
+            d.applies_to = sorted({b.value for b in body.applies_to})
+            d.applies_to_confirmed = True
+            return {"id": d.id, "applies_to": d.applies_to, "applies_to_confirmed": True}
+
+    return router

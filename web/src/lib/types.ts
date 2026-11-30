@@ -151,3 +151,58 @@ export type Tracker = {
   items: TrackerItem[];
 };
 export type TrackerPatch = { status?: TrackerStatus; owner_user_id?: string | null; notes?: string };
+
+export type ReviewSummary = {
+  obligations: number;
+  amendments: number;
+  documents_unconfirmed: number;
+  obligations_by_document: { document_id: number; title: string; pending: number }[];
+};
+export type ReviewObligation = {
+  id: number;
+  actor: string;
+  action: string;
+  deadline_text: string | null;
+  deadline_date: string | null;
+  applies_to: string[];
+  extracted_by: string;
+  status: string;
+  review_note: string | null;
+  document_id: number;
+  document_title: string;
+  paragraph_id: number;
+  para_no: string;
+  chapter: string | null;
+  paragraph_text: string;
+};
+export type ReviewObligations = { total: number; items: ReviewObligation[] };
+export type ReviewAmendment = {
+  id: number;
+  origin: string;
+  action: string;
+  status: string;
+  effective_from: string | null;
+  target_document_id: number | null;
+  target_document_title: string | null;
+  target_para_no: string | null;
+  source: string | null;
+  source_url: string | null;
+  evidence: string | null;
+  new_text: string | null;
+  old_text: string | null;
+  current_text: string | null;
+  confidence: number | null;
+  extracted_by: string;
+  review_note: string | null;
+};
+export type ReviewDocument = {
+  id: number;
+  title: string;
+  ref_no: string | null;
+  doc_type: string;
+  issued_on: string | null;
+  url: string;
+  topics: string[];
+  applies_to: string[];
+  applies_to_confirmed: boolean;
+};

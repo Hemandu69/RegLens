@@ -15,7 +15,8 @@ evidence:
   paragraph the dev set uses, and never run through search or answering before the scored
   run. Claude had seen many RegLens answers by then, so treat these as weaker evidence.
 - `you` (held-out `ho-h*`): written by the project owner without trying them on RegLens.
-  The strongest evidence. Aim for 12 or more.
+  The strongest evidence. None yet: the owner chose to have Claude write all 24 for now
+  (30 Nov 2026). Add `ho-h*` questions any time; they're reported separately.
 
 ## Writing your held-out questions
 

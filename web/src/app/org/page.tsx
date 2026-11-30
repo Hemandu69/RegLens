@@ -223,6 +223,10 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
                 <a href="/admin" className="text-sm font-semibold text-stamp underline decoration-1 underline-offset-4">
                   RegLens health dashboard
                 </a>
+                <br />
+                <a href="/admin/review" className="text-sm font-semibold text-stamp underline decoration-1 underline-offset-4">
+                  Review queue
+                </a>
               </p>
             )}
             <form

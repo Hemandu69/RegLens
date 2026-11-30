@@ -6,7 +6,14 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
-from reglens_api import routes_admin, routes_digest, routes_documents, routes_orgs, routes_tracker
+from reglens_api import (
+    routes_admin,
+    routes_digest,
+    routes_documents,
+    routes_orgs,
+    routes_review,
+    routes_tracker,
+)
 from reglens_api.auth import Viewer, membership_role, optional_viewer, require_signed
 from reglens_core.answering import LLMProvider, answer_question, make_provider
 from reglens_core.answering.cache import DbAnswerCache
@@ -75,6 +82,7 @@ app.include_router(routes_digest.build(get_session))
 app.include_router(routes_admin.build(get_session))
 app.include_router(routes_orgs.build(get_factory))
 app.include_router(routes_tracker.build(get_factory))
+app.include_router(routes_review.build(get_factory, get_embedder))
 
 
 class SearchHit(BaseModel):

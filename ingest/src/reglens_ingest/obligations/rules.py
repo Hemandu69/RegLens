@@ -24,7 +24,8 @@ MODAL = re.compile(
 NOT_A_DUTY = re.compile(
     r"\bshall\s+(?:mean|include|be\s+deemed|have\s+the\s+(?:same\s+)?meaning|be\s+construed|"
     r"apply\s+mutatis|come\s+into\s+(?:force|effect)|stand\s+(?:repealed|withdrawn)|"
-    r"be\s+(?:called|known\s+as|referred\s+to\s+as)|not\s+be\s+(?:required|necessary|mandatory)|"
+    r"be\s+(?:called|known\s+as|referred\s+to\s+as|effective)|"
+    r"not\s+be\s+(?:required|necessary|mandatory)|"
     r"not\s+apply|(?:also\s+)?apply\s+to|bear\s+the\s+meanings?)\b",
     re.I,
 )
@@ -50,7 +51,9 @@ ACTORS: tuple[tuple[re.Pattern[str], str, tuple[str, ...]], ...] = (
      (BusinessType.PPI_ISSUER.value,)),
     (re.compile(r"\b(lenders?|nbfcs?|lending service providers?|lsps?)\b", re.I),
      "Lenders", (BusinessType.DIGITAL_LENDER.value,)),
-    (re.compile(r"\b(banks?|bank's)\b", re.I), "Banks", (BusinessType.BANK.value,)),
+    # "non-bank entity" is the opposite of a bank: the lookbehinds stop "bank" matching there.
+    (re.compile(r"(?<!non-)(?<!non )\b(banks?|bank's)\b", re.I), "Banks",
+     (BusinessType.BANK.value,)),
     (re.compile(r"\b(res?|regulated entit(?:y|ies)|reporting entit(?:y|ies))\b", re.I),
      "Regulated entities", ()),
 )  # fmt: skip

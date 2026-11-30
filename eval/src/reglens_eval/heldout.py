@@ -48,7 +48,7 @@ def check(factory: sessionmaker) -> int:  # type: ignore[type-arg]
     questions = load_questions("heldout")
     authors = _authors()
     dev_paras = {
-        s["para_no"]
+        (s["doc"], s["para_no"])
         for line in (DATA / "testset.dev.jsonl").read_text(encoding="utf-8").splitlines()
         if line.strip()
         for s in json.loads(line)["supporting"]
@@ -68,7 +68,7 @@ def check(factory: sessionmaker) -> int:  # type: ignore[type-arg]
                 if not all(resolve_supporting(s, q).strict):
                     print(f"! {q.id}: a supporting paragraph isn't in the database")
                     problems += 1
-                overlap = {x["para_no"] for x in q.supporting} & dev_paras
+                overlap = {(x["doc"], x["para_no"]) for x in q.supporting} & dev_paras
                 if overlap:
                     print(f"  {q.id}: also in the dev set: {sorted(overlap)} (allowed, not ideal)")
             elif q.supporting:

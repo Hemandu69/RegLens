@@ -227,3 +227,14 @@ def test_applies_clause_filters_by_business_type(
         assert actors([]) == ["Banks", "Regulated entities"]
         assert actors(["bank"]) == ["Banks", "Regulated entities"]
         assert actors(["payment_aggregator"]) == ["Regulated entities"]
+
+
+def test_non_bank_entity_is_not_a_bank() -> None:
+    f = find("A non-bank entity shall seek authorisation for operating as a PA.")
+    assert f and f.actor == "Regulated entities" and f.applies_to == []
+    g = find("A non bank PPI issuer shall maintain an escrow account.")
+    assert g and g.actor != "Banks"
+
+
+def test_commencement_line_is_not_a_duty() -> None:
+    assert find("These Directions shall be effective immediately.") is None

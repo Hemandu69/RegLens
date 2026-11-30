@@ -38,9 +38,11 @@ optimistic by construction: the system was tuned on them.
 | Cost | $0 (free LLM tiers; local ONNX embeddings) |
 | API memory in production | ~280 MB (fits Render's free 512 MB) |
 
-**Held-out test:** pending. Half the held-out questions are written blind by the project owner,
-half by Claude from the document text; it runs once, on a committed version, and results will
-be reported here split by author (`uv run python -m reglens_eval.heldout`).
+**Held-out test:** pending. 24 questions across the four directions, written by Claude from
+the document text only and never run before the single scored run (`uv run python -m
+reglens_eval.heldout`). Claude had seen many RegLens answers while building it, so these are
+weaker evidence than questions written blind by someone else; questions from a compliance
+reviewer would be the next step.
 
 Also measured:
 
