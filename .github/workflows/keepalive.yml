@@ -1,0 +1,31 @@
+# Keeps the free Render API awake during Indian waking hours, so the first question of the
+# day doesn't wait ~20 s for a cold start. Render's free instances sleep after 15 minutes
+# without traffic; a ping every 10 minutes keeps it up.
+#
+# Cost: nothing (Actions is free for public repositories). Render's free plan gives 750
+# instance-hours a month shared by all free services in the workspace; 06:30 to 00:30 IST
+# is about 560 hours, so this leaves room. If you run other free services on Render, check
+# that the total stays under 750, or turn this off with the repository variable
+# KEEP_API_AWAKE=false.
+name: Keep the API awake
+
+on:
+  schedule:
+    - cron: "*/10 1-18 * * *" # 06:30 to 00:30 IST (UTC 01:00 to 18:59)
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.KEEP_API_AWAKE != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        env:
+          API_URL: ${{ vars.API_URL || 'https://reglens-api-o387.onrender.com' }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 60 "$API_URL/health"; then exit 0; fi
+            sleep 10
+          done
+          echo "::warning::The API did not answer /health after 3 tries."
