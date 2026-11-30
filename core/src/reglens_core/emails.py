@@ -2,17 +2,24 @@
 
 Each builder returns a mailer Message (HTML + plain text). Everything a person typed (names,
 organisation names, messages) is escaped. Layout is table-based with inline styles so it
-holds up in Gmail, Outlook and phone mail apps.
+holds up in Gmail, Outlook and phone mail apps: no images, gradients or web fonts.
+
+Every email is drawn as a "RegLens Post" slip, the same note the contact form folds into a
+paper plane: a violet top edge, a slip header with what the email is about and a reference
+on the right, then the content.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from html import escape
+from urllib.parse import quote
 
 from reglens_core.mailer import Message
 
 INK, SOFT, FAINT = "#1e2a3a", "#4a5668", "#7b8794"
-PAPER, SHEET, RULE = "#eef2ec", "#f8faf6", "#d6ddd3"
+PAPER, SHEET, RULE = "#eef2ec", "#fbfcf9", "#d6ddd3"
 STAMP, TEAL, RED = "#5a3e9e", "#2e6f6a", "#b3262e"
+SANS = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
+SERIF = "Georgia,'Times New Roman',serif"
 DISCLAIMER = (
     "RegLens is a research assistant, not legal advice. Not affiliated with or endorsed by "
     "the Reserve Bank of India."
@@ -21,34 +28,52 @@ DISCLAIMER = (
 
 def _button(href: str, label: str) -> str:
     return (
-        '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px">'
+        '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 4px">'
         f'<tr><td style="background:{STAMP};border-radius:10px">'
-        f'<a href="{escape(href)}" style="display:inline-block;padding:12px 22px;'
-        f'font:700 15px Arial,sans-serif;color:#ffffff;text-decoration:none">{escape(label)}</a>'
+        f'<a href="{escape(href)}" style="display:inline-block;padding:13px 24px;'
+        f'font:700 15px {SANS};color:#ffffff;text-decoration:none">{escape(label)}</a>'
         "</td></tr></table>"
     )
 
 
-def _layout(heading: str, body_html: str, why: str, preheader: str) -> str:
+def _logo() -> str:
+    # A lens: an ink ring with a violet pupil, built from table cells so no client drops it.
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        f'<td width="16" height="16" align="center" valign="middle" style="width:16px;height:16px;'
+        f'border:3px solid {INK};border-radius:50%;line-height:0;font-size:0">'
+        f'<span style="display:inline-block;width:7px;height:7px;border-radius:50%;'
+        f'background:{STAMP}"></span></td>'
+        f'<td style="padding-left:9px;font:800 19px {SANS};color:{INK};letter-spacing:-0.3px">'
+        "RegLens</td></tr></table>"
+    )
+
+
+def _layout(heading: str, body_html: str, why: str, preheader: str, kicker: str, ref: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{escape(heading)}</title></head>
+<meta name="color-scheme" content="light"><title>{escape(heading)}</title></head>
 <body style="margin:0;padding:0;background:{PAPER}">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">{escape(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{PAPER}">
-<tr><td align="center" style="padding:28px 14px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px">
-    <tr><td style="padding:0 4px 16px">
-      <span style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid {INK};
-        box-sizing:border-box;vertical-align:middle;background:radial-gradient({STAMP} 30%,transparent 32%)"></span>
-      <span style="font:800 20px Arial,sans-serif;color:{INK};vertical-align:middle;margin-left:6px">RegLens</span>
+<tr><td align="center" style="padding:32px 14px 40px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+    <tr><td style="padding:0 2px 18px">{_logo()}</td></tr>
+    <tr><td style="background:{SHEET};border:1px solid {RULE};border-top:5px solid {STAMP};
+        border-radius:14px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr><td style="padding:14px 28px 12px;border-bottom:1px dashed {RULE};font:700 12px {SANS};
+            color:{STAMP}">RegLens Post <span style="color:{FAINT};font-weight:400">
+            &nbsp;/&nbsp; {escape(kicker)}</span></td>
+          <td align="right" style="padding:14px 28px 12px;border-bottom:1px dashed {RULE};
+            font:12px {SANS};color:{FAINT};white-space:nowrap">{escape(ref)}</td></tr>
+        <tr><td colspan="2" style="padding:26px 28px 28px">
+          <h1 style="margin:0 0 16px;font:800 23px/1.25 {SANS};color:{INK};letter-spacing:-0.4px">{heading}</h1>
+          {body_html}
+        </td></tr>
+      </table>
     </td></tr>
-    <tr><td style="background:{SHEET};border:1px solid {RULE};border-left:4px solid {STAMP};
-        border-radius:14px;padding:28px 28px 24px">
-      <h1 style="margin:0 0 14px;font:800 24px/1.25 Arial,sans-serif;color:{INK}">{escape(heading)}</h1>
-      {body_html}
-    </td></tr>
-    <tr><td style="padding:18px 6px 0;font:12px/1.55 Arial,sans-serif;color:{FAINT}">
+    <tr><td style="padding:20px 6px 0;font:12px/1.6 {SANS};color:{FAINT}">
       {escape(why)}<br>{escape(DISCLAIMER)}
     </td></tr>
   </table>
@@ -57,16 +82,20 @@ def _layout(heading: str, body_html: str, why: str, preheader: str) -> str:
 
 def _p(text: str, *, soft: bool = False) -> str:
     color = SOFT if soft else INK
-    return f'<p style="margin:0 0 12px;font:16px/1.55 Georgia,serif;color:{color}">{text}</p>'
+    return f'<p style="margin:0 0 12px;font:16px/1.6 {SERIF};color:{color}">{text}</p>'
 
 
 def _message(to: str, subject: str, heading: str, paragraphs: list[str], button: tuple[str, str] | None,
-             why: str, text_lines: list[str]) -> Message:  # fmt: skip
+             why: str, text_lines: list[str], *, kicker: str, ref: str | None = None,
+             preheader: str | None = None) -> Message:  # fmt: skip
+    """`heading` is HTML: escape anything a person typed before passing it."""
     body = "".join(paragraphs) + (_button(*button) if button else "")
     text = "\n\n".join(
         text_lines + ([f"{button[1]}: {button[0]}"] if button else []) + [why, DISCLAIMER]
     )
-    return Message(to, subject, text, _layout(heading, body, why, text_lines[0][:120]))
+    ref = ref or datetime.now(UTC).strftime("%d %b %Y")
+    html = _layout(heading, body, why, (preheader or text_lines[0])[:140], kicker, ref)
+    return Message(to, subject, text, html)
 
 
 # --- accounts ------------------------------------------------------------------------------
@@ -98,6 +127,7 @@ def welcome(to: str, name: str | None, site: str) -> Message:
             "line, and says when something isn't covered.",
             "Create your organisation or join your team's with their invite code.",
         ],
+        kicker="Welcome",
     )
 
 
@@ -123,6 +153,8 @@ def signin_notice(to: str, name: str | None, when: datetime, site: str) -> Messa
             f"New sign-in to RegLens as {to} on {stamp}.",
             "If it wasn't you, secure your Google or GitHub account.",
         ],  # fmt: skip
+        kicker="Security notice",
+        ref=stamp,
     )
 
 
@@ -153,6 +185,7 @@ def org_created(to: str, org: str, invite_code: str | None, site: str) -> Messag
         f"You're getting this because you created {org} on RegLens.",
         [f"{org} is set up on RegLens and you're its admin."]
         + ([f"Invite code: {invite_code}"] if invite_code else []),
+        kicker="Organisation",
     )
 
 
@@ -173,6 +206,7 @@ def joined_member(to: str, org: str, site: str) -> Message:
             f"You've joined {org} on RegLens.",
             "Your team's tracker and history are now open to you.",
         ],
+        kicker="Organisation",
     )
 
 
@@ -198,6 +232,7 @@ def joined_admin(to: str, org: str, member: str, site: str) -> Message:
             f"{member} joined {org} with your invite code.",
             "Didn't expect it? Replace the invite code on the Organisation page.",
         ],  # fmt: skip
+        kicker="New member",
     )
 
 
@@ -224,27 +259,59 @@ def invitation(to: str, org: str, inviter: str, invite_code: str, site: str) -> 
             f"{inviter} invited you to {org} on RegLens.",
             f"Sign in, then join with this code: {invite_code}",
         ],  # fmt: skip
+        kicker="Invitation",
     )
 
 
 # --- contact form --------------------------------------------------------------------------
 
 
-def contact(to: str, name: str | None, sender: str, message: str, site: str) -> Message:
-    from_line = f"{name} <{sender}>" if name else sender
+def _row(label: str, value_html: str) -> str:
+    return (
+        f'<tr><td valign="top" style="padding:9px 16px 7px 0;width:72px;font:12px/1.5 {SANS};'
+        f'color:{FAINT}">{label}</td>'
+        f'<td style="padding:7px 0;font:600 15px/1.5 {SANS};color:{INK};word-break:break-word">'
+        f"{value_html}</td></tr>"
+    )
+
+
+def contact(to: str, name: str | None, sender: str, message: str, site: str, *,
+            number: int | None = None, when: datetime | None = None) -> Message:  # fmt: skip
+    when = when or datetime.now(UTC)
+    sent = when.strftime("%d %b %Y, %H:%M UTC")
+    who = name or sender
+    first = (name.split()[0] if name else sender.split("@")[0])[:40]
     body = escape(message).replace("\n", "<br>")
+    reply = f"mailto:{sender}?subject={quote('Re: your message to RegLens')}"
+    sender_link = (
+        f'<a href="mailto:{escape(sender)}" style="color:{TEAL};text-decoration:underline">'
+        f"{escape(sender)}</a>"
+    )
+    details = (
+        '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
+        f'style="margin:0 0 18px;border-top:1px solid {RULE};border-bottom:1px solid {RULE}">'
+        + (_row("Name", escape(name)) if name else "")
+        + _row("Email", sender_link)
+        + _row("Sent", f'<span style="font-weight:400">{escape(sent)}</span>')
+        + "</table>"
+    )
+    letter = (
+        '<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>'
+        f'<td style="background:#ffffff;border:1px solid {RULE};border-left:4px solid {TEAL};'
+        f"border-radius:4px 10px 10px 4px;padding:18px 20px;font:16px/1.65 {SERIF};color:{INK};"
+        f'word-break:break-word">{body}</td></tr></table>'
+    )
     msg = _message(
         to,
-        f"RegLens: message from {name or sender}",
-        "New message from the site",
-        [
-            _p(f"From <strong>{escape(from_line)}</strong>. Reply to this email to answer them."),
-            f'<div style="margin:6px 0 4px;padding:14px 16px;background:#ffffff;border:1px solid {RULE};'
-            f'border-radius:10px;font:15px/1.6 Georgia,serif;color:{INK}">{body}</div>',
-        ],
-        None,
-        f"Sent from the contact form on {site}.",
-        [f"From {from_line}:", message],
+        f"RegLens: message from {who}",
+        f"{escape(first)} wrote to RegLens",
+        [details, letter],
+        (reply, f"Reply to {first}"),
+        f"Sent from the contact form on {site}. Replying to this email answers {sender}.",
+        [f"From {who} <{sender}>, {sent}:", message],
+        kicker="Contact form",
+        ref=f"No. {number:04d}" if number is not None else when.strftime("%d %b %Y"),
+        preheader=message,
     )
     msg.reply_to = sender
     return msg

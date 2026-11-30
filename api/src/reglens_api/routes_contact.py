@@ -69,7 +69,12 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             message_id = row.id
         if settings.contact_to.strip():
             msg = emails.contact(
-                settings.contact_to.strip(), name, email, body.message.strip(), site()
+                settings.contact_to.strip(),
+                name,
+                email,
+                body.message.strip(),
+                site(),
+                number=message_id,
             )
             tasks.add_task(send_and_mark, factory, message_id, msg)
         return {"status": "received"}
