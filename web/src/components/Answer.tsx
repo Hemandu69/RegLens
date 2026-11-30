@@ -101,6 +101,9 @@ export function Answer({ result }: { result: AskResult }) {
               Written by {result.provider} ({result.model}){result.cached ? ", reused from an identical earlier question" : ""}.
             </p>
           )}
+          {result.status === "answered" && result.answer_id && result.share_key && (
+            <ShareButton answerId={result.answer_id} shareKey={result.share_key} />
+          )}
         </footer>
       </article>
 
@@ -181,5 +184,59 @@ function SourceItem({ source: s, asOf, cited, active }: { source: Source; asOf: 
         </a>
       </div>
     </li>
+  );
+}
+
+/** Makes a public link to this answer (question, answer and cited paragraphs only). */
+function ShareButton({ answerId, shareKey }: { answerId: number; shareKey: string }) {
+  const [state, setState] = useState<"idle" | "working" | "copied" | "shared" | "error">("idle");
+  const [url, setUrl] = useState<string | null>(null);
+
+  async function share() {
+    setState("working");
+    try {
+      let link = url;
+      if (!link) {
+        const res = await fetch("/api/share", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ answer_id: answerId, key: shareKey }),
+        });
+        if (!res.ok) throw new Error();
+        const { token } = (await res.json()) as { token: string };
+        link = `${window.location.origin}/a/${token}`;
+        setUrl(link);
+      }
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ title: "RegLens answer", url: link });
+        setState("shared");
+      } else {
+        await navigator.clipboard.writeText(link);
+        setState("copied");
+      }
+    } catch {
+      setState(url ? "idle" : "error");
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 font-sans text-sm">
+      <button
+        type="button"
+        onClick={share}
+        disabled={state === "working"}
+        className="rounded-lg border border-ink/20 px-3.5 py-1.5 font-semibold text-ink hover:border-stamp hover:text-stamp disabled:opacity-50"
+      >
+        {state === "working" ? "Making a link…" : "Share this answer"}
+      </button>
+      <span role="status" className="text-ink-soft">
+        {state === "copied" && "Link copied. Anyone with it can read the question, answer and cited paragraphs."}
+        {state === "shared" && "Shared."}
+        {state === "error" && "Couldn't make a link right now."}
+        {url && state !== "copied" && (
+          <a href={url} className="ml-1 text-guilloche underline decoration-1 underline-offset-4">{url.replace(/^https?:\/\//, "")}</a>
+        )}
+      </span>
+    </div>
   );
 }

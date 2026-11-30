@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Account } from "@/components/Account";
 import { WaveBand } from "@/components/Guilloche";
 import { LensMark } from "@/components/Illustrations";
+import { SITE_URL } from "@/lib/site";
 
 import "./globals.css";
 
@@ -22,10 +23,18 @@ const literata = Literata({
   style: ["normal", "italic"],
 });
 
+const DESCRIPTION =
+  "Ask questions about RBI directions and get answers that cite the exact paragraph, dated. A research assistant, not legal advice.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "RegLens: what the RBI directions actually say", template: "%s · RegLens" },
-  description:
-    "Ask questions about RBI directions and get answers that cite the exact paragraph, dated. A research assistant, not legal advice.",
+  description: DESCRIPTION,
+  applicationName: "RegLens",
+  keywords: ["RBI", "KYC", "digital lending", "payment aggregator", "PPI", "RBI master direction", "compliance", "India"],
+  openGraph: { type: "website", siteName: "RegLens", locale: "en_IN", title: "RegLens", description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
+  alternates: { types: { "application/rss+xml": [{ url: "/feed.xml", title: "RegLens: RBI directions" }] } },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

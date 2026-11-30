@@ -2,6 +2,7 @@
 
 reglens-ingest import-feeds [--no-pdf]   daily job: RSS -> documents
 reglens-ingest add-url URL [URL ...]     import specific detail pages (MVP backfill)
+reglens-ingest apply-corrections        repeals and metadata in corrections.py
 reglens-ingest needs-files [--all]       PDFs to download by hand into data/raw/inbox/
 reglens-ingest import-inbox              attach hand-downloaded PDFs
 reglens-ingest parse [ID ...] [--force]  split documents into numbered paragraphs
@@ -23,6 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from reglens_core.config import settings
 from reglens_core.db import make_engine
 from reglens_ingest import digest_cli, obligations_cli, review_cli
+from reglens_ingest.corrections import correct_and_track
 from reglens_ingest.http import PoliteClient
 from reglens_ingest.importer import import_feeds, import_urls
 from reglens_ingest.inbox import documents_needing_files, import_inbox
@@ -46,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     add = sub.add_parser("add-url", help="import specific RBI detail pages")
     add.add_argument("urls", nargs="+")
     add.add_argument("--no-pdf", action="store_true")
+    sub.add_parser("apply-corrections", help="apply corrections.py (repeals, dates, scope)")
     needs = sub.add_parser("needs-files", help="list documents waiting for a manual PDF")
     needs.add_argument("--all", action="store_true", help="include non-MVP topics")
     sub.add_parser("import-inbox", help="attach PDFs saved in data/raw/inbox/")
@@ -82,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
                 if stats.pdf_needs_manual:
                     print("\nSome PDFs need a manual download: run `reglens-ingest needs-files`.")
             return 1 if stats.failed and not stats.new else 0
+
+        if args.cmd == "apply-corrections":
+            with _client() as client:
+                print(json.dumps(correct_and_track(factory, client, data_dir), indent=2))
+            return 0
 
         if args.cmd == "needs-files":
             docs = documents_needing_files(factory, mvp_only=not args.all)

@@ -13,6 +13,8 @@ from reglens_api import (
     routes_documents,
     routes_orgs,
     routes_review,
+    routes_share,
+    routes_subscribe,
     routes_tracker,
 )
 from reglens_api.auth import Viewer, membership_role, optional_viewer, require_signed
@@ -85,6 +87,8 @@ app.include_router(routes_orgs.build(get_factory))
 app.include_router(routes_tracker.build(get_factory))
 app.include_router(routes_review.build(get_factory, get_embedder))
 app.include_router(routes_contact.build(get_factory))
+app.include_router(routes_share.build(get_factory))
+app.include_router(routes_subscribe.build(get_factory))
 
 
 class SearchHit(BaseModel):
@@ -216,6 +220,7 @@ class AnswerClaim(BaseModel):
 
 class AskResponse(BaseModel):
     answer_id: int | None
+    share_key: str | None = None  # lets the asker (only) make a public share link
     status: Literal["answered", "not_covered", "unsupported", "unavailable"]
     question: str
     as_of: date
@@ -269,6 +274,7 @@ def ask(
     answer_id = log_answer(factory, org_id, result, filters, user_id=user_id)
     return AskResponse(
         answer_id=answer_id,
+        share_key=routes_share.share_key(answer_id) if answer_id else None,
         status=result.status,  # type: ignore[arg-type]
         question=result.question,
         as_of=result.as_of,

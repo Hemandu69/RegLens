@@ -23,6 +23,7 @@ class DocumentSummary(BaseModel):
     ref_no: str | None
     doc_type: str
     issued_on: date | None
+    withdrawn_on: date | None = None  # repealed or withdrawn by RBI on this date
     topics: list[str]
     applies_to: list[str]
     applies_to_confirmed: bool
@@ -110,6 +111,7 @@ def _summaries(s: Session, ids: list[int] | None = None) -> list[DocumentSummary
             ref_no=d.ref_no,
             doc_type=d.doc_type,
             issued_on=d.issued_on,
+            withdrawn_on=d.withdrawn_on,
             topics=d.topics,
             applies_to=d.applies_to,
             applies_to_confirmed=d.applies_to_confirmed,

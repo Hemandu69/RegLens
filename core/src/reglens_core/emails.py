@@ -315,3 +315,45 @@ def contact(to: str, name: str | None, sender: str, message: str, site: str, *,
     )
     msg.reply_to = sender
     return msg
+
+
+# --- weekly digest without an account -------------------------------------------------------
+
+_TYPE_NAMES = {
+    "bank": "banks",
+    "digital_lender": "NBFCs and digital lenders",
+    "payment_aggregator": "payment aggregators",
+    "ppi_issuer": "wallet (PPI) issuers",
+}
+
+
+def digest_confirm(to: str, business_types: list[str], link: str, site: str) -> Message:
+    scope = (
+        ", ".join(_TYPE_NAMES.get(t, t) for t in business_types)
+        if business_types
+        else "every kind of regulated entity RegLens covers"
+    )
+    return _message(
+        to,
+        "Confirm your RegLens weekly digest",
+        "One click to start the digest",
+        [
+            _p(
+                "Every Monday, RegLens emails what changed in the RBI rules it tracks the week "
+                f"before: new directions, amended paragraphs and new obligations, for {escape(scope)}. "
+                "Only changes a person has checked are included, and a quiet week sends nothing."
+            ),  # fmt: skip
+            _p(
+                "Press the button to confirm. Nothing is sent until you do.",
+                soft=True,
+            ),
+        ],
+        (link, "Confirm the weekly digest"),
+        "You're getting this because someone entered your address on RegLens. Didn't ask for "
+        "it? Ignore this email and you won't hear from us again.",
+        [
+            f"Confirm the RegLens weekly digest of RBI rule changes for {scope}.",
+            "Nothing is sent until you confirm.",
+        ],
+        kicker="Weekly digest",
+    )

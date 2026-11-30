@@ -47,6 +47,7 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
     from reglens_core.retrieval import default_embedder
     from reglens_ingest.amendments.pipeline import circular_links, footnote_links
     from reglens_ingest.cli import _client
+    from reglens_ingest.corrections import correct_and_track
     from reglens_ingest.embed import embed_pending
     from reglens_ingest.importer import import_feeds
     from reglens_ingest.obligations import extract
@@ -57,6 +58,7 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
     with _client() as client:
         stats = import_feeds(factory, client, settings.data_dir, download_pdfs=True)
         out["imported"] = stats.new
+        out["corrections"] = correct_and_track(factory, client, settings.data_dir)
         for doc_id in documents_to_parse(factory):
             try:
                 parse_document(factory, doc_id, client, settings.data_dir)

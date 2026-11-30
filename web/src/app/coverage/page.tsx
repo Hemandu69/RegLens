@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Seal } from "@/components/Guilloche";
 import { TiedFile } from "@/components/Illustrations";
 import { api } from "@/lib/api";
-import { formatDate, shortTitle } from "@/lib/format";
+import { formatDate, shortTitle, todayIso } from "@/lib/format";
 import type { DocumentSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Coverage" };
@@ -53,14 +53,40 @@ async function Register() {
       </div>
     );
   }
+  const today = todayIso();
+  const current = docs.filter((d) => !d.withdrawn_on || d.withdrawn_on > today);
+  const repealed = docs.filter((d) => d.withdrawn_on && d.withdrawn_on <= today);
   return (
-    <div className="mt-10 overflow-x-auto rounded-2xl border border-ink/10 bg-sheet">
+    <>
+      <DocTable docs={current} caption="Documents RegLens answers from" />
+      {repealed.length > 0 && (
+        <details className="group mt-10">
+          <summary className="cursor-pointer list-none text-ink">
+            <span className="text-xl font-extrabold tracking-[-0.02em]">Repealed by RBI</span>
+            <span className="ml-3 text-sm text-ink-soft underline decoration-1 underline-offset-4 group-open:hidden">
+              Show {repealed.length}
+            </span>
+          </summary>
+          <p className="mt-2 max-w-[40rem] text-ink-soft">
+            RegLens keeps these for questions about dates before they were repealed. For any later
+            date they are never used.
+          </p>
+          <DocTable docs={repealed} caption="Repealed documents, kept for earlier dates" repealed />
+        </details>
+      )}
+    </>
+  );
+}
+
+function DocTable({ docs, caption, repealed = false }: { docs: DocumentSummary[]; caption: string; repealed?: boolean }) {
+  return (
+    <div className={`mt-6 overflow-x-auto rounded-2xl border border-ink/10 bg-sheet ${repealed ? "opacity-80" : "mt-10"}`}>
       <table className="w-full min-w-[44rem] border-collapse text-left">
-        <caption className="sr-only">Documents RegLens answers from</caption>
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-rule text-sm text-ink-soft">
             <th scope="col" className="px-5 py-3 font-semibold">Document</th>
-            <th scope="col" className="px-3 py-3 font-semibold">Issued</th>
+            <th scope="col" className="px-3 py-3 font-semibold">{repealed ? "In force" : "Issued"}</th>
             <th scope="col" className="px-3 py-3 font-semibold">Topics</th>
             <th scope="col" className="px-3 py-3 text-right font-semibold">Paragraphs</th>
             <th scope="col" className="px-5 py-3 text-right font-semibold">Changes tracked</th>
@@ -74,16 +100,25 @@ async function Register() {
                   {shortTitle(d.title)}
                 </Link>
                 <p className="figures mt-0.5 text-sm text-ink-faint">{d.ref_no}</p>
-                {!d.applies_to_confirmed && (
+                {!repealed && !d.applies_to_confirmed && (
                   <p className="mt-1 text-[0.8rem] text-ink-soft">Which business types it applies to isn&rsquo;t confirmed yet.</p>
                 )}
               </td>
-              <td className="figures px-3 py-4 text-sm">{formatDate(d.issued_on)}</td>
+              <td className="figures px-3 py-4 text-sm">
+                {repealed ? (
+                  <>
+                    {formatDate(d.issued_on)} to
+                    <span className="block text-redtape">{formatDate(d.withdrawn_on ?? null)}</span>
+                  </>
+                ) : (
+                  formatDate(d.issued_on)
+                )}
+              </td>
               <td className="px-3 py-4 text-sm">{d.topics.map((t) => TOPIC[t] ?? t).join(", ") || "Not classified"}</td>
               <td className="figures px-3 py-4 text-right">{d.paragraphs}</td>
               <td className="figures px-5 py-4 text-right">
                 {d.amendments_approved}
-                {d.amendments_pending > 0 && (
+                {!repealed && d.amendments_pending > 0 && (
                   <span className="block text-[0.8rem] text-ink-faint">{d.amendments_pending} awaiting review</span>
                 )}
               </td>

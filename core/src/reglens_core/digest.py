@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
 from reglens_core.db.vocab import BusinessType, ReviewStatus
 from reglens_core.obligations import applies_clause
@@ -141,6 +142,7 @@ def build(s: Session, week_start: date, business_types: list[str]) -> Digest:
         Document.created_at >= start,
         Document.created_at < end,
         func.cardinality(Document.topics) > 0,
+        document_in_force(end.date()),
     ]
     if types:
         doc_filter.append(
@@ -200,8 +202,10 @@ def build(s: Session, week_start: date, business_types: list[str]) -> Digest:
     for ob, para in s.execute(
         select(Obligation, Paragraph)
         .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+        .join(Document, Document.id == Paragraph.document_id)
         .where(
             applies_clause(types),
+            document_in_force(end.date()),
             Obligation.reviewed_at >= start,
             Obligation.reviewed_at < end,
         )
@@ -251,7 +255,7 @@ def history_note(d: Digest) -> str:
     )
 
 
-def render_text(d: Digest, site: str) -> str:
+def render_text(d: Digest, site: str, stop_url: str | None = None) -> str:
     lines = [
         f"RegLens weekly digest, {_fmt(d.week_start)} to {_fmt(d.week_end)}",
         f"For {audience(d.business_types)}",
@@ -289,12 +293,12 @@ def render_text(d: Digest, site: str) -> str:
         lines.append("")
     lines += [
         DISCLAIMER,
-        f"Stop these emails: {site}/org",
+        f"Stop these emails: {stop_url or site + '/org'}",
     ]
     return "\n".join(lines)
 
 
-def render_html(d: Digest, site: str) -> str:
+def render_html(d: Digest, site: str, stop_url: str | None = None) -> str:
     e = escape
 
     def section(title: str, color: str, body: str) -> str:
@@ -386,6 +390,6 @@ def render_html(d: Digest, site: str) -> str:
   <p style="margin:20px 0 0;font:12px/1.5 Arial,sans-serif;color:{SOFT}">{e(DISCLAIMER)}</p>
   <p style="margin:8px 0 0;font:12px Arial,sans-serif;color:{SOFT}">
     You get this because you belong to an organisation on RegLens.
-    <a href="{e(site)}/org" style="color:{SOFT}">Stop these emails</a>
+    <a href="{e(stop_url or site + "/org")}" style="color:{SOFT}">Stop these emails</a>
   </p>
 </div></body></html>"""

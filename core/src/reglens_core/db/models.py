@@ -168,6 +168,46 @@ class ContactMessage(Base):
     __table_args__ = (Index(None, "email", "created_at"),)
 
 
+class DigestSubscriber(Base):
+    """The weekly digest for people without an account: email only, double opt-in.
+
+    `token` is the secret in the confirm and unsubscribe links. Nothing is sent until
+    `confirmed_at` is set; unsubscribing deletes the row.
+    """
+
+    __tablename__ = "digest_subscribers"
+
+    id: Mapped[int] = _pk()
+    email: Mapped[str] = mapped_column(Text, nullable=False)  # stored lower-case
+    business_types: Mapped[list[str]] = _text_array()  # [] = every business type
+    token: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirm_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        UniqueConstraint("email"),
+        check_subset("business_types", BusinessType),
+    )
+
+
+class SharedAnswer(Base):
+    """A public snapshot of one answer, made when the person who asked pressed Share.
+
+    Built on the server from the stored answer and its paragraphs (never from what a
+    browser sends), so a share link can't carry invented citations. Public by design:
+    no organisation, user or notes in it, and no RLS.
+    """
+
+    __tablename__ = "shared_answers"
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)  # in the URL: /a/<token>
+    answer_id: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True)
+    snapshot: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    views: Mapped[int] = mapped_column(Integer, nullable=False, server_default=sa_text("0"))
+    created_at: Mapped[datetime] = _created_at()
+
+
 class OrgMembership(Base):
     __tablename__ = "org_memberships"
 

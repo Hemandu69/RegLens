@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { AskPanel } from "@/components/AskPanel";
 import { Rosette } from "@/components/Guilloche";
 import { ContactCard } from "@/components/ContactCard";
+import { DigestSignup } from "@/components/DigestSignup";
 import { HowItWorks, LiveRegister } from "@/components/HomeStory";
 
 export default function Home() {
@@ -37,6 +38,11 @@ export default function Home() {
       <Suspense fallback={null}>
         <LiveRegister />
       </Suspense>
+      <section className="mx-auto mt-24 max-w-6xl px-5 sm:px-8">
+        <div className="rounded-2xl border border-dashed border-ink/25 p-7 sm:p-9">
+          <DigestSignup />
+        </div>
+      </section>
       <ContactCard />
     </div>
   );

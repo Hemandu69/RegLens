@@ -18,6 +18,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import Amendment, Document, Job, Obligation, Paragraph
 from reglens_core.db.vocab import JobStatus, ReviewStatus
 from reglens_ingest.http import PoliteClient
@@ -155,7 +156,8 @@ def documents_to_parse(factory: sessionmaker[Session], mvp_only: bool = True) ->
     """Documents never parsed, or parsed by an older parser version."""
     with factory() as s:
         q = select(Document.id).where(
-            (Document.parser_version.is_(None)) | (Document.parser_version != PARSER_VERSION)
+            (Document.parser_version.is_(None)) | (Document.parser_version != PARSER_VERSION),
+            document_in_force(),
         )
         if mvp_only:
             q = q.where(func.cardinality(Document.topics) > 0)

@@ -7,13 +7,16 @@ paragraph on every claim, or says "not covered" instead of guessing.
 
 > **RegLens is a research assistant, not legal advice.** Always check the official RBI source.
 
-**Live:** [reg-lens-mu.vercel.app](https://reg-lens-mu.vercel.app) (the free API sleeps when
-idle, so the first question after a quiet spell takes about a minute).
+**Live:** [reg-lens-mu.vercel.app](https://reg-lens-mu.vercel.app) (the free API sleeps
+overnight; during Indian working hours a scheduled ping keeps it awake).
 
-**Coverage today:** four RBI directions, 1,376 numbered paragraphs in force:
+**Coverage today:**
 
-- KYC Master Direction (2016, updated to 14 Aug 2025) with its amending circulars, 142
-  reviewed changes
+- KYC: the Commercial Banks and NBFC KYC Directions, 2025 (updated to 27 Nov 2026), which
+  replaced the 2016 KYC Master Direction when RBI repealed it on 28 Nov 2025 (RBI/2025-26/101).
+  The 2016 direction, its amending circulars and 142 reviewed changes are kept for questions
+  about earlier dates and never used for later ones. KYC directions for other kinds of bank
+  (small finance, payments, regional rural, co-operative), AIFIs and ARCs aren't covered yet.
 - Digital Lending Directions, 2025
 - Regulation of Payment Aggregators Directions, 2025 (updated to 11 Nov 2026)
 - Master Directions on Prepaid Payment Instruments, 2021 (updated to 30 Sep 2026)

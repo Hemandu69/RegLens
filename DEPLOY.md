@@ -119,6 +119,29 @@ Render's free service can't run the worker (it sleeps), so the jobs run in GitHu
 4. **Actions > Scheduled jobs > Run workflow** (job `daily`) once to check it. It then runs
    every day at 07:00 IST and the digest every Monday at 08:00 IST.
 
+### 2b-2. PDFs the importer can't download, and schema changes
+
+rbidocs.rbi.org.in answers automated PDF downloads with a bot challenge (RegLens never tries
+to get around it), and RBI's newer directions are PDF-only. When `/admin` shows "PDFs to
+fetch by hand", or after a release with a new migration:
+
+1. `uv run reglens-ingest needs-files` lists each PDF link. Open them in your browser and save
+   them, with RBI's filenames, into `data\raw\inbox\`.
+2. From the repository root run `.\scripts\update-production.ps1` and paste the Neon
+   connection string when asked. It migrates the schema, attaches the PDFs and runs the
+   daily job once (corrections, parsing, embedding, obligations), then lists anything still
+   missing.
+
+Repeals, and facts RBI's pages don't state (a PDF-only direction's date, which businesses it
+binds), live in `ingest/src/reglens_ingest/corrections.py`; the daily job applies them.
+
+### 2b-3. Keeping the API awake
+
+`.github/workflows/keepalive.yml` pings `/health` every 10 minutes from 06:30 to 00:30 IST,
+about 560 of Render's 750 free hours a month. Those hours are shared by every free service in
+the Render workspace: if you run others, check the total, or set the repository variable
+`KEEP_API_AWAKE=false`. The repository variable `API_URL` overrides the API address.
+
 ### 2c. Alternative: one VM (Oracle Cloud Always Free)
 
 If you can get one (Oracle asks for a card for identity checks), a VM runs the API and the

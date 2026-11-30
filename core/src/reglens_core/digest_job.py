@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_core import digest
 from reglens_core.config import settings
-from reglens_core.db.models import Job, Organisation, OrgMembership, User
+from reglens_core.db.models import DigestSubscriber, Job, Organisation, OrgMembership, User
 from reglens_core.db.vocab import JobStatus
 from reglens_core.mailer import Mailer, MailError, Message
 
@@ -54,6 +54,16 @@ def recipients(s: Session) -> dict[str, list[str]]:
     return {email: sorted(t) if t else [] for email, t in out.items()}
 
 
+def subscribers(s: Session) -> dict[str, tuple[list[str], str]]:
+    """Confirmed email-only subscribers: {email: (business types, unsubscribe token)}."""
+    rows = s.execute(
+        select(
+            DigestSubscriber.email, DigestSubscriber.business_types, DigestSubscriber.token
+        ).where(DigestSubscriber.confirmed_at.is_not(None))
+    ).all()
+    return {email: (sorted(types or []), token) for email, types, token in rows}
+
+
 def already_sent(s: Session, week_start: date) -> bool:
     return (
         s.scalar(
@@ -85,6 +95,11 @@ def send_weekly(
             run.skipped_already_sent = True
             return run
         people = recipients(s)
+        stop: dict[str, str] = {}
+        for email, (types, token) in subscribers(s).items():
+            if email not in people:  # members manage the digest on their Organisation page
+                people[email] = types
+                stop[email] = f"{site}/digest/subscribe?unsubscribe={token}"
         built: dict[tuple[str, ...], digest.Digest] = {}
         for email, types in people.items():
             run.recipients += 1
@@ -100,8 +115,8 @@ def send_weekly(
                     Message(
                         email,
                         digest.subject(d),
-                        digest.render_text(d, site),
-                        digest.render_html(d, site),
+                        digest.render_text(d, site, stop.get(email)),
+                        digest.render_html(d, site, stop.get(email)),
                     )
                 )
                 run.sent += 1

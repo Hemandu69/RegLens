@@ -32,6 +32,7 @@ from reglens_core.amendments import ReviewError
 from reglens_core.amendments import approve as am_approve
 from reglens_core.amendments import edit as am_edit
 from reglens_core.amendments import reject as am_reject
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
 from reglens_core.db.vocab import BusinessType, ReviewStatus
 
@@ -97,21 +98,27 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
                 select(Document.id, Document.title, func.count(Obligation.id))
                 .join(Paragraph, Paragraph.document_id == Document.id)
                 .join(Obligation, Obligation.paragraph_id == Paragraph.id)
-                .where(Obligation.status == pending)
+                .where(Obligation.status == pending, document_in_force())
                 .group_by(Document.id, Document.title)
                 .order_by(func.count(Obligation.id).desc())
             ).all()
             return {
                 "obligations": s.scalar(
-                    select(func.count(Obligation.id)).where(Obligation.status == pending)
+                    select(func.count(Obligation.id))
+                    .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+                    .join(Document, Document.id == Paragraph.document_id)
+                    .where(Obligation.status == pending, document_in_force())
                 ),
                 "amendments": s.scalar(
-                    select(func.count(Amendment.id)).where(Amendment.status == pending)
+                    select(func.count(Amendment.id))
+                    .outerjoin(Document, Document.id == Amendment.target_document_id)
+                    .where(Amendment.status == pending, document_in_force())
                 ),
                 "documents_unconfirmed": s.scalar(
                     select(func.count(Document.id)).where(
                         func.cardinality(Document.topics) > 0,
                         Document.applies_to_confirmed.is_(False),
+                        document_in_force(),
                     )
                 ),
                 "obligations_by_document": [
@@ -134,7 +141,7 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
                 select(Obligation, Paragraph, Document.title)
                 .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
                 .join(Document, Document.id == Paragraph.document_id)
-                .where(Obligation.status == status)
+                .where(Obligation.status == status, document_in_force())
             )
             if document_id is not None:
                 q = q.where(Paragraph.document_id == document_id)
@@ -207,7 +214,8 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
         with factory() as s:
             rows = s.scalars(
                 select(Amendment)
-                .where(Amendment.status == status)
+                .outerjoin(Document, Document.id == Amendment.target_document_id)
+                .where(Amendment.status == status, document_in_force())
                 .order_by(Amendment.effective_from.nulls_last(), Amendment.id)
                 .limit(200)
             ).all()
@@ -279,7 +287,7 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
         with factory() as s:
             rows = s.execute(
                 select(Document)
-                .where(func.cardinality(Document.topics) > 0)
+                .where(func.cardinality(Document.topics) > 0, document_in_force())
                 .order_by(Document.applies_to_confirmed, Document.issued_on.desc().nulls_last())
             ).scalars()
             return [

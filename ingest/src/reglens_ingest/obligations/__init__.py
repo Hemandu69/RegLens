@@ -9,6 +9,7 @@ from sqlalchemy import delete, exists, select, true
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_core.answering.providers import LLMProvider
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import Document, Job, Obligation, Paragraph
 from reglens_core.db.vocab import DocumentType, ExtractedBy, JobStatus, ReviewStatus
 from reglens_ingest.obligations.llm import BATCH, refine
@@ -71,6 +72,7 @@ def extract(
                 Paragraph.document_id.in_(document_ids),
                 Paragraph.effective_to.is_(None),
                 Paragraph.is_table.is_(False),
+                document_in_force(),
                 Document.doc_type.in_(CONSOLIDATED) if consolidated_only else true(),
             )
             .order_by(Paragraph.document_id, Paragraph.position)

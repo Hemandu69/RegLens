@@ -8,6 +8,7 @@ import { Reveal } from "@/components/Reveal";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { BUSINESS_TYPES, type BusinessType } from "@/lib/types";
+import { DigestSignup } from "@/components/DigestSignup";
 
 export const metadata: Metadata = { title: "This week" };
 
@@ -273,6 +274,9 @@ async function Week({
         </Link>
         . Only changes a person has reviewed appear here.
       </p>
+      <section className="mt-12 rounded-2xl border border-ink/10 bg-sheet p-7">
+        <DigestSignup />
+      </section>
     </>
   );
 }

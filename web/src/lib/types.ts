@@ -25,6 +25,7 @@ export type Source = {
 
 export type AskResult = {
   answer_id: number | null;
+  share_key?: string | null;
   status: "answered" | "not_covered" | "unsupported" | "unavailable";
   question: string;
   as_of: string;
@@ -47,6 +48,7 @@ export type DocumentSummary = {
   ref_no: string | null;
   doc_type: string;
   issued_on: string | null;
+  withdrawn_on?: string | null;
   topics: string[];
   applies_to: string[];
   applies_to_confirmed: boolean;
@@ -206,4 +208,17 @@ export type ReviewDocument = {
   topics: string[];
   applies_to: string[];
   applies_to_confirmed: boolean;
+};
+
+/** A public snapshot of one answer (GET /shared/{token}). */
+export type SharedAnswer = {
+  token: string;
+  question: string;
+  as_of: string;
+  business_type: string | null;
+  claims: { text: string; sources: string[] }[];
+  missing: string;
+  sources: Omit<Source, "has_newer_version">[];
+  answered_at: string;
+  created_at: string;
 };

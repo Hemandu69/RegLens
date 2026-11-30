@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from reglens_api.auth import Viewer, require_viewer
 from reglens_core.config import settings
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import (
     Amendment,
     Answer,
@@ -161,6 +162,8 @@ def build(get_session) -> APIRouter:  # type: ignore[no-untyped-def]
                         func.cardinality(Document.topics) > 0,
                         Document.file_url.is_not(None),
                         Document.file_path.is_(None),
+                        document_in_force(),
+                        ~select(Paragraph.id).where(Paragraph.document_id == Document.id).exists(),
                     )
                 ),
             },

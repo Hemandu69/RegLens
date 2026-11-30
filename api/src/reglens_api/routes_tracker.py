@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from reglens_api.auth import Viewer, membership_role, require_viewer
+from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import (
     Document,
     Obligation,
@@ -99,7 +100,7 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                         current.effective_to.is_(None),
                     ),
                 )
-                .where(applies_clause(types))
+                .where(applies_clause(types), document_in_force())
                 .order_by(Document.issued_on.desc().nulls_last(), Paragraph.position)
             ).all()
             names = dict(

@@ -33,7 +33,8 @@ async function DocumentView({
   const { id } = await params;
   const sp = await searchParams;
   await connection(); // "today" is per request, never frozen into a prerender
-  const asOf = typeof sp.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.as_of) ? sp.as_of : todayIso();
+  const chosen = typeof sp.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.as_of) ? sp.as_of : null;
+  let asOf = chosen ?? todayIso();
   const target = typeof sp.para === "string" ? Number(sp.para) : null;
 
   let doc: DocumentOut;
@@ -42,6 +43,14 @@ async function DocumentView({
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) notFound();
     throw err;
+  }
+  // A repealed direction opens on its last day in force, unless a date was chosen.
+  const withdrawn = doc.document.withdrawn_on;
+  if (!chosen && withdrawn && withdrawn <= asOf) {
+    const lastDay = new Date(`${withdrawn}T00:00:00Z`);
+    lastDay.setUTCDate(lastDay.getUTCDate() - 1);
+    asOf = lastDay.toISOString().slice(0, 10);
+    doc = await api<DocumentOut>(`/documents/${encodeURIComponent(id)}?as_of=${asOf}`);
   }
   const history = target ? await api<History>(`/paragraphs/${target}/history`).catch(() => null) : null;
   const d = doc.document;
@@ -60,6 +69,13 @@ async function DocumentView({
         {shortTitle(d.title)}
       </h1>
 
+      {d.withdrawn_on && (
+        <p role="note" className="redtape-edge mt-5 max-w-3xl rounded-r-lg px-4 py-3 text-ink">
+          RBI repealed this {d.doc_type === "master_direction" ? "direction" : "document"} on{" "}
+          <strong>{formatDate(d.withdrawn_on)}</strong>. RegLens uses it only for questions about
+          earlier dates; for later dates its replacement answers instead.
+        </p>
+      )}
       <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-4 border-b border-rule pb-6">
         <dl className="figures grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-sm">
           <dt className="text-ink-faint">Issued</dt>

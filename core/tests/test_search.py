@@ -218,3 +218,22 @@ def test_amending_circular_folded_into_a_direction_is_not_searched(
     titles = {h.document_title for h in hits}
     assert "Amendment to the KYC Direction" not in titles  # folded into the direction
     assert {"KYC Directions", "Standalone KYC circular", "Wrongly linked circular"} <= titles
+
+
+def test_same_wording_in_two_directions_is_one_hit(factory: sessionmaker[Session]) -> None:
+    """Entity-wise directions repeat paragraphs word for word: cite the wording once."""
+    text = "Regulated entities shall keep customer identification records for five years."
+    with factory.begin() as s:
+        banks, nbfcs = _doc(s, applies_to=["bank"]), _doc(s, applies_to=["digital_lender"])
+        _add(s, banks, "9", text)
+        _add(s, nbfcs, "11", text.upper().replace(".", ";"))  # same words, other punctuation
+        _add(s, nbfcs, "12", "Regulated entities shall keep transaction records for five years.")
+        _refresh(s)
+    q = "how long are customer identification records kept"
+    with factory() as s:
+        anyone = retrieve(s, q, EMB, top_k=5)
+        nbfc = retrieve(s, q, EMB, top_k=5, filters=Filters(business_type="digital_lender"))
+    assert sorted(h.para_no for h in anyone.hits) == ["12", "9"] or sorted(
+        h.para_no for h in anyone.hits
+    ) == ["11", "12"]
+    assert sorted(h.para_no for h in nbfc.hits) == ["11", "12"]  # its own copy when narrowed

@@ -24,6 +24,7 @@ LIMIT rows (it finds the nearest vectors first, then filters drop them). pgvecto
 `hnsw.iterative_scan` keeps scanning until enough filtered rows are found.
 """
 
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import date
@@ -231,7 +232,8 @@ def _load_hits(s: Session, chunk_ids: list[int]) -> dict[int, Hit]:
             Paragraph.para_no,
             Paragraph.heading_path,
             Paragraph.effective_from,
-            Paragraph.effective_to,
+            # A repealed direction ends every paragraph in it, whatever the paragraph says.
+            func.coalesce(Paragraph.effective_to, Document.withdrawn_on),
             Document.title,
             Document.url,
             Document.ref_no,
@@ -298,7 +300,8 @@ def retrieve(
     lists = [(ids, w) for ids, w in ((vec_ids, 1.0), (fts_ids, FTS_WEIGHT)) if ids]
     fused = rrf([ids for ids, _ in lists], weights=[w for _, w in lists])
     order = sorted(fused, key=lambda cid: -fused[cid])
-    pool = order[: RERANK_POOL if reranker else top_k]
+    # A few spare candidates so dropping duplicate wordings doesn't shorten the list.
+    pool = order[: RERANK_POOL if reranker else top_k + 4]
     hits_by_id = _load_hits(s, pool)
     hits = [hits_by_id[cid] for cid in pool if cid in hits_by_id]
     vrank = {cid: i for i, cid in enumerate(vec_ids, start=1)}
@@ -329,11 +332,25 @@ def retrieve(
 
 
 def _dedupe_paragraphs(hits: list[Hit]) -> list[Hit]:
-    """Two chunks of one long paragraph are one citation: keep the better-ranked chunk."""
+    """One citation per paragraph, and one per wording.
+
+    Two chunks of one long paragraph are one citation: keep the better-ranked chunk. RBI's
+    entity-wise directions (the KYC directions for commercial banks and for NBFCs, say)
+    repeat many paragraphs word for word; when a question isn't narrowed to one kind of
+    business, the same wording twice would crowd out everything else, so keep the
+    better-ranked copy. Short texts (headings, "Deleted") are never merged.
+    """
     seen: set[int] = set()
+    wordings: set[str] = set()
     out = []
     for h in hits:
-        if h.paragraph_id not in seen:
-            seen.add(h.paragraph_id)
-            out.append(h)
+        wording = _WORDS.sub("", h.text.lower())
+        if h.paragraph_id in seen or (len(wording) >= 60 and wording in wordings):
+            continue
+        seen.add(h.paragraph_id)
+        wordings.add(wording)
+        out.append(h)
     return out
+
+
+_WORDS = re.compile(r"[^a-z0-9]+")

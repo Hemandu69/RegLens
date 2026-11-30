@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from reglens_core.db.models import Document
+from reglens_core.db.in_force import document_in_force
+from reglens_core.db.models import Document, Paragraph
 from reglens_ingest.hashing import sha256_file
 from reglens_ingest.storage import relative_to_data
 
@@ -87,7 +88,13 @@ def documents_needing_files(
     factory: sessionmaker[Session], mvp_only: bool = True
 ) -> list[Document]:
     with factory() as s:
-        q = select(Document).where(Document.file_url.is_not(None), Document.file_path.is_(None))
+        has_text = select(Paragraph.id).where(Paragraph.document_id == Document.id).exists()
+        q = select(Document).where(
+            Document.file_url.is_not(None),
+            Document.file_path.is_(None),
+            document_in_force(),
+            ~has_text,
+        )
         if mvp_only:
             q = q.where(func.cardinality(Document.topics) > 0)
         return list(s.scalars(q.order_by(Document.issued_on.desc().nulls_last())).all())
