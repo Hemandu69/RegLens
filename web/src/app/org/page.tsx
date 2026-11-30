@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { getSession, signOut, unstable_update } from "@/auth";
 import { Seal } from "@/components/Guilloche";
+import { InviteByEmail, type InviteResult } from "@/components/InviteByEmail";
 import { LensMascot } from "@/components/Illustrations";
 import { api, ApiError } from "@/lib/api";
 import { BUSINESS_TYPES, type Me, type Org } from "@/lib/types";
@@ -105,18 +106,17 @@ async function setSigninEmails(form: FormData) {
   redirect("/org");
 }
 
-async function inviteByEmail(form: FormData) {
+async function inviteByEmail(_prev: InviteResult, form: FormData): Promise<InviteResult> {
   "use server";
   const c = await caller();
   const email = String(form.get("email") ?? "").trim();
-  let note: string;
   try {
     await api(`/orgs/${String(form.get("org_id"))}/invites`, { method: "POST", body: { email }, caller: c });
-    note = `invited=${encodeURIComponent(email)}`;
+    return { status: "sent", email, at: Date.now() };
   } catch (err) {
-    note = `error=${encodeURIComponent(err instanceof ApiError ? err.message : "Couldn't send the invitation.")}`;
+    const message = err instanceof ApiError ? err.message : "Couldn't send the invitation.";
+    return { status: "error", email, message, at: Date.now() };
   }
-  redirect(`/org?${note}`);
 }
 
 async function setDigest(form: FormData) {
@@ -190,20 +190,7 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
               </div>
             )}
             {org.role === "admin" && (
-              <form action={inviteByEmail} className="mt-6">
-                <input type="hidden" name="org_id" value={org.org_id} />
-                <label htmlFor="invite_email" className="text-sm font-semibold text-ink-soft">
-                  Or invite a colleague by email
-                </label>
-                <p className="text-sm text-ink-faint">They get the code and a link to join. Up to 20 invitations a day.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <input id="invite_email" name="email" type="email" required maxLength={254} placeholder="colleague@company.com"
-                    className="min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2" />
-                  <button type="submit" className="rounded-lg bg-stamp px-4 py-2 font-semibold text-white hover:bg-stamp-deep">
-                    Send invitation
-                  </button>
-                </div>
-              </form>
+              <InviteByEmail orgId={org.org_id} orgName={org.name} action={inviteByEmail} />
             )}
           </section>
           <aside className="space-y-8">
