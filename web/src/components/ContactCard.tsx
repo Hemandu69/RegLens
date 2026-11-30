@@ -84,7 +84,7 @@ export function ContactCard() {
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block text-sm text-ink-soft">
-                    Your name <span className="text-ink-faint">(optional)</span>
+                    Your name
                     <input name="name" maxLength={100} autoComplete="name"
                       className="mt-1 block w-full border-0 border-b border-ink/25 bg-transparent px-0 py-1.5 text-ink focus:border-stamp focus:ring-0" />
                   </label>
