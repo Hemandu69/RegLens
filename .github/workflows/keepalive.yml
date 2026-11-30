@@ -6,7 +6,7 @@
 # instance-hours a month shared by all free services in the workspace; 06:30 to 00:30 IST
 # is about 560 hours, so this leaves room. If you run other free services on Render, check
 # that the total stays under 750, or turn this off with the repository variable
-# KEEP_API_AWAKE=false.
+# KEEP_API_AWAKE=false. The address comes from the repository variable API_URL.
 name: Keep the API awake
 
 on:
@@ -14,15 +14,21 @@ on:
     - cron: "*/10 1-18 * * *" # 06:30 to 00:30 IST (UTC 01:00 to 18:59)
   workflow_dispatch:
 
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   ping:
-    if: vars.KEEP_API_AWAKE != 'false'
+    # Set the repository variable API_URL (Settings > Secrets and variables > Actions >
+    # Variables) to the Render address; without it this job does nothing.
+    if: vars.KEEP_API_AWAKE != 'false' && vars.API_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Ping /health
         env:
-          API_URL: ${{ vars.API_URL || 'https://reglens-api-o387.onrender.com' }}
+          API_URL: ${{ vars.API_URL }}
         run: |
           for attempt in 1 2 3; do
             if curl -fsS --max-time 60 "$API_URL/health"; then exit 0; fi

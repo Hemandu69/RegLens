@@ -1,5 +1,6 @@
 """The obligations tracker: what an organisation sees, and that its notes stay its own."""
 
+import base64
 import time
 import uuid
 from collections.abc import Iterator
@@ -9,13 +10,20 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import sign
 from reglens_api.main import app, get_factory
 from reglens_core.config import settings
-from reglens_core.db.models import Document, Obligation, Organisation, Paragraph, User
+from reglens_core.db.models import (
+    Document,
+    Obligation,
+    Organisation,
+    OrgObligation,
+    Paragraph,
+    User,
+)
 
 SECRET = "test-internal-secret"
 
@@ -36,6 +44,7 @@ class World:
     banks_only: int
     pending: int
     old_para: int
+    factory: sessionmaker[Session]
 
 
 @pytest.fixture
@@ -43,6 +52,9 @@ def world(
     session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[World]:
     monkeypatch.setattr(settings, "internal_api_secret", SecretStr(SECRET))
+    monkeypatch.setattr(
+        settings, "data_encryption_key", SecretStr(base64.b64encode(b"k" * 32).decode())
+    )
     app.dependency_overrides[get_factory] = lambda: session_factory
     client = TestClient(app)
 
@@ -103,7 +115,17 @@ def world(
         doc_id, old_id = d.id, old.id
 
     yield World(
-        client, alice, bob, carol, pa["org_id"], other["org_id"], everyone, banks, pending, old_id
+        client,
+        alice,
+        bob,
+        carol,
+        pa["org_id"],
+        other["org_id"],
+        everyone,
+        banks,
+        pending,
+        old_id,
+        session_factory,
     )
     app.dependency_overrides.clear()
     with session_factory.begin() as s:
@@ -149,6 +171,14 @@ def test_members_update_and_notes_stay_in_the_organisation(world: World) -> None
     item = res.json()
     assert item["status"] == "in_progress" and item["owner_name"] == "Bob"
     assert item["notes"] == "Ask ops for the log"
+    with world.factory() as s:  # stored encrypted when a key is set (see the fixture)
+        stored = s.scalar(
+            select(OrgObligation.notes).where(
+                OrgObligation.obligation_id == world.everyone,
+                OrgObligation.org_id == uuid.UUID(world.pa_org),
+            )
+        )
+    assert stored and stored.startswith("enc:v1:") and "ops" not in stored
 
     # Partial update keeps the rest; null clears the owner.
     res = world.client.put(url, json={"owner_user_id": None}, headers=headers(sub=world.alice))

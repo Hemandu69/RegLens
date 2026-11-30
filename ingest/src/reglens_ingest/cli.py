@@ -3,6 +3,7 @@
 reglens-ingest import-feeds [--no-pdf]   daily job: RSS -> documents
 reglens-ingest add-url URL [URL ...]     import specific detail pages (MVP backfill)
 reglens-ingest apply-corrections        repeals and metadata in corrections.py
+reglens-ingest encrypt-at-rest          seal plain-text notes and messages (DATA_ENCRYPTION_KEY)
 reglens-ingest needs-files [--all]       PDFs to download by hand into data/raw/inbox/
 reglens-ingest import-inbox              attach hand-downloaded PDFs
 reglens-ingest parse [ID ...] [--force]  split documents into numbered paragraphs
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     add = sub.add_parser("add-url", help="import specific RBI detail pages")
     add.add_argument("urls", nargs="+")
     add.add_argument("--no-pdf", action="store_true")
+    sub.add_parser("encrypt-at-rest", help="encrypt plain-text notes and contact messages")
     sub.add_parser("apply-corrections", help="apply corrections.py (repeals, dates, scope)")
     needs = sub.add_parser("needs-files", help="list documents waiting for a manual PDF")
     needs.add_argument("--all", action="store_true", help="include non-MVP topics")
@@ -85,6 +87,15 @@ def main(argv: list[str] | None = None) -> int:
                 if stats.pdf_needs_manual:
                     print("\nSome PDFs need a manual download: run `reglens-ingest needs-files`.")
             return 1 if stats.failed and not stats.new else 0
+
+        if args.cmd == "encrypt-at-rest":
+            from reglens_core import crypto
+
+            if not crypto.enabled():
+                print("DATA_ENCRYPTION_KEY isn't set here: nothing encrypted.")
+                return 0
+            print(json.dumps(crypto.encrypt_existing(factory), indent=2))
+            return 0
 
         if args.cmd == "apply-corrections":
             with _client() as client:

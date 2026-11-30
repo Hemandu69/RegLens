@@ -102,6 +102,19 @@ def require_signed(x_reglens_user: Annotated[str | None, Header()] = None) -> No
         raise HTTPException(401, "this API only answers requests from the RegLens web app")
 
 
+def rate_key(x_reglens_user: Annotated[str | None, Header()] = None) -> tuple[str, bool]:
+    """(who to count, signed in?) for rate limits. Signed-in people by account; anonymous
+    visitors by `cl`, a salted hash the web server makes from their address (never the
+    address itself); calls with neither share one bucket."""
+    payload = _payload(x_reglens_user) or {}
+    if payload.get("sub"):
+        return f"u:{payload['sub']}", True
+    cl = payload.get("cl")
+    if isinstance(cl, str) and 8 <= len(cl) <= 64:
+        return f"c:{cl}", False
+    return "anon", False
+
+
 def require_viewer(viewer: Annotated[Viewer | None, Depends(optional_viewer)]) -> Viewer:
     if viewer is None:
         raise HTTPException(401, "sign in first")

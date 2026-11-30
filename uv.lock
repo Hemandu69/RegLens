@@ -1982,6 +1982,7 @@ version = "0.1.0"
 source = { editable = "core" }
 dependencies = [
     { name = "alembic" },
+    { name = "cryptography" },
     { name = "fastembed" },
     { name = "httpx" },
     { name = "pgvector" },
@@ -2000,6 +2001,7 @@ torch = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "fastembed", specifier = ">=0.7" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "pgvector", specifier = ">=0.3.6" },

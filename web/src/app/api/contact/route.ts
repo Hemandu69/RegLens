@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 
 import { currentCaller } from "@/auth";
 import { api, ApiError } from "@/lib/api";
+import { crossSite, sameOrigin } from "@/lib/request";
 
 /** The contact form posts here; this server signs the call so only the web app can use /contact. */
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return crossSite();
   let body: unknown;
   try {
     body = await request.json();

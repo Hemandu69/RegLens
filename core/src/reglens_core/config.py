@@ -79,6 +79,21 @@ class Settings(BaseSettings):
     # Production: only the web app (which signs every call, signed in or not) may use /ask and
     # /search, so nobody can drain the free LLM quotas by calling the API directly.
     require_signed_requests: bool = False
+    # The interactive API docs (/docs, /redoc, /openapi.json) map every endpoint: on for local
+    # development only (API_DOCS=true), never in production.
+    api_docs: bool = False
+    # Questions per hour before /ask answers 429. Anonymous visitors are told apart by a
+    # salted hash of their address made by the web server (the API never sees the address);
+    # the last limit caps all anonymous use together, so a crowd can't drain the free quotas.
+    ask_per_hour_anonymous: int = 30
+    ask_per_hour_signed_in: int = 120
+    ask_per_hour_all_anonymous: int = 600
+    # AES-256-GCM key for sensitive free text at rest: tracker notes and contact-form
+    # messages. 32 random bytes, base64. Generate with:
+    #   python -c "import base64,os; print(base64.b64encode(os.urandom(32)).decode())"
+    # Losing it makes those texts unreadable; changing it needs a re-encryption. Unset: they
+    # are stored as plain text (local development).
+    data_encryption_key: SecretStr | None = None
     # Emails of people who may open /admin (comma-separated).
     admin_emails: str = ""
 

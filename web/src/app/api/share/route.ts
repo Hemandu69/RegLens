@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { api, ApiError } from "@/lib/api";
+import { crossSite, sameOrigin } from "@/lib/request";
 
 /** The Share button posts here; the API checks the share key that came with the answer. */
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return crossSite();
   let body: { answer_id?: unknown; key?: unknown };
   try {
     body = await request.json();

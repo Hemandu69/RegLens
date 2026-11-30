@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import require_signed
 from reglens_api.notify import deliver, site
-from reglens_core import emails
+from reglens_core import crypto, emails
 from reglens_core.config import settings
 from reglens_core.db.models import ContactMessage
 from reglens_core.mailer import Message
@@ -63,7 +63,8 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             )
             if (recent or 0) >= PER_HOUR:
                 raise HTTPException(429, "Thanks, we've got your messages. Try again in an hour.")
-            row = ContactMessage(name=name, email=email, message=body.message.strip())
+            # The message is encrypted at rest; the address stays plain for the hourly limit.
+            row = ContactMessage(name=name, email=email, message=crypto.seal(body.message.strip()))
             s.add(row)
             s.flush()
             message_id = row.id

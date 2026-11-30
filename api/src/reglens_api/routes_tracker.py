@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from reglens_api.auth import Viewer, membership_role, require_viewer
+from reglens_core import crypto
 from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import (
     Document,
@@ -150,7 +151,7 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                     status=status,
                     owner_user_id=t.owner_user_id if t else None,
                     owner_name=names.get(t.owner_user_id) if t and t.owner_user_id else None,
-                    notes=t.notes if t else None,
+                    notes=crypto.unseal(t.notes) if t else None,
                     updated_at=t.updated_at if t else None,
                 )
             )
@@ -188,7 +189,7 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
         if "owner_user_id" in sent:
             values["owner_user_id"] = body.owner_user_id
         if "notes" in sent:
-            values["notes"] = (body.notes or "").strip() or None
+            values["notes"] = crypto.seal((body.notes or "").strip() or None)  # encrypted at rest
         with org_session(factory, org_id) as s:
             stmt = insert(OrgObligation).values(
                 org_id=org_id, obligation_id=obligation_id, **values

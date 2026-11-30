@@ -22,7 +22,7 @@ def deliver(message: Message) -> bool:
         make_mailer().send(message)
         return True
     except MailError as exc:
-        log.warning("email not sent (%s): %s", message.subject[:60], exc)
+        log.warning("email not sent: %s", exc)  # never the subject: it can hold a name
     except Exception as exc:  # noqa: BLE001 - background task: never crash the worker
-        log.warning("email not sent (%s): %s", message.subject[:60], exc.__class__.__name__)
+        log.warning("email not sent: %s", exc.__class__.__name__)
     return False

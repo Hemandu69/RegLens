@@ -7,6 +7,8 @@
 */
 import { createHmac } from "node:crypto";
 
+import { connection } from "next/server";
+
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
 // "anonymous" is a visitor who isn't signed in: still signed, so the API knows the call came
@@ -26,7 +28,7 @@ function b64url(data: Buffer | string): string {
   return Buffer.from(data).toString("base64url");
 }
 
-function sign(caller: Caller): string | null {
+function sign(caller: Caller, client?: string): string | null {
   if (caller === null) return null;
   const secret = process.env.INTERNAL_API_SECRET;
   if (!secret) throw new ApiError(503, "INTERNAL_API_SECRET is not set for the web app");
@@ -37,6 +39,7 @@ function sign(caller: Caller): string | null {
       : caller === "anonymous"
         ? { anon: true, exp }
         : { sub: caller.uid, org: caller.org, exp };
+  if (client) Object.assign(payload, { cl: client }); // hashed visitor id, for rate limits
   const body = b64url(JSON.stringify(payload));
   const mac = b64url(createHmac("sha256", secret).update(body).digest());
   return `${body}.${mac}`;
@@ -44,10 +47,18 @@ function sign(caller: Caller): string | null {
 
 export async function api<T>(
   path: string,
-  { method = "GET", body, caller = null }: { method?: string; body?: unknown; caller?: Caller } = {},
+  {
+    method = "GET",
+    body,
+    caller = "anonymous",
+    client,
+  }: { method?: string; body?: unknown; caller?: Caller; client?: string } = {},
 ): Promise<T> {
+  // Every call is per request (signed with a fresh expiry; answers depend on today), so
+  // nothing from the API is ever frozen into a prerendered page.
+  await connection();
   const headers: Record<string, string> = { accept: "application/json" };
-  const token = sign(caller);
+  const token = sign(caller, client);
   if (token) headers["x-reglens-user"] = token;
   if (body !== undefined) headers["content-type"] = "application/json";
   let res: Response;

@@ -32,6 +32,10 @@ try {
     uv run reglens-worker --once daily
     if ($LASTEXITCODE) { throw "the daily job failed" }
 
+    Write-Host "`nEncrypting notes and messages still stored as plain text (needs DATA_ENCRYPTION_KEY in .env)" -ForegroundColor Cyan
+    uv run reglens-ingest encrypt-at-rest
+    if ($LASTEXITCODE) { throw "encrypt-at-rest failed" }
+
     Write-Host "`nStill waiting for a PDF (save these into data\raw\inbox and run this again):" -ForegroundColor Cyan
     uv run reglens-ingest needs-files
 }

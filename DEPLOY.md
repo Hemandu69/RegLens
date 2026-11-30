@@ -179,7 +179,10 @@ Don't also turn on `RUN_JOBS_IN_ACTIONS`: use one scheduler.
 
 - [ ] Neon project created; migrations run; documents loaded and embedded
 - [ ] Amendment links and obligations reviewed (nothing unreviewed is shown to users)
-- [ ] Render: `/health` answers; `REQUIRE_SIGNED_REQUESTS=true`
+- [ ] Render: `/health` answers; `REQUIRE_SIGNED_REQUESTS=true`; `API_DOCS` unset (so
+      `/docs` and `/openapi.json` are 404); `DATA_ENCRYPTION_KEY` set (a copy kept safe),
+      then `reglens-ingest encrypt-at-rest` run once (the update script does it)
+- [ ] GitHub repository variable `API_URL` set (keeps the API awake; nothing else uses it)
 - [ ] GitHub Actions: `RUN_JOBS_IN_ACTIONS=true` and secrets set; one manual `daily` run succeeded
 - [ ] Vercel: `API_URL`, `INTERNAL_API_SECRET`, `AUTH_SECRET`, OAuth keys; no `NEXT_PUBLIC_` secrets
 - [ ] OAuth apps have the production callback URLs

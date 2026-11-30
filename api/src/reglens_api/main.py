@@ -2,7 +2,7 @@ from datetime import date
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,7 +17,8 @@ from reglens_api import (
     routes_subscribe,
     routes_tracker,
 )
-from reglens_api.auth import Viewer, membership_role, optional_viewer, require_signed
+from reglens_api.auth import Viewer, membership_role, optional_viewer, rate_key, require_signed
+from reglens_api.ratelimit import ask_limiter
 from reglens_core.answering import LLMProvider, answer_question, make_provider
 from reglens_core.answering.cache import DbAnswerCache
 from reglens_core.answering.chain import DbUsageStore, FallbackChain
@@ -38,7 +39,35 @@ from reglens_core.retrieval import (
 
 DISCLAIMER = "RegLens is a research assistant, not legal advice."
 
-app = FastAPI(title="RegLens API", version="0.1.0")
+# The interactive docs map every endpoint: local development only (API_DOCS=true).
+_docs = settings.api_docs
+app = FastAPI(
+    title="RegLens API",
+    version="0.1.0",
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
+
+# JSON only: nothing here should ever render as a page, be framed or be sniffed as HTML.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-site",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "Cache-Control": "no-store",
+}
+if not _docs:  # the docs pages load scripts from a CDN; the JSON API needs none
+    SECURITY_HEADERS["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 @lru_cache
@@ -80,8 +109,10 @@ def get_factory() -> sessionmaker[Session]:
     return _factory()
 
 
-app.include_router(routes_documents.build(get_session))
-app.include_router(routes_digest.build(get_session))
+# Public data, but only through the web app: nobody scrapes the parsed corpus directly.
+SIGNED = [Depends(require_signed)]
+app.include_router(routes_documents.build(get_session), dependencies=SIGNED)
+app.include_router(routes_digest.build(get_session), dependencies=SIGNED)
 app.include_router(routes_admin.build(get_session))
 app.include_router(routes_orgs.build(get_factory))
 app.include_router(routes_tracker.build(get_factory))
@@ -121,7 +152,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/health/llm")
+@app.get("/health/llm", dependencies=[Depends(require_signed)])
 def health_llm(
     provider: Annotated[LLMProvider | None, Depends(get_provider)],
 ) -> dict[str, object]:
@@ -251,8 +282,20 @@ def ask(
     provider: Annotated[LLMProvider | None, Depends(get_provider)],
     cache: Annotated[DbAnswerCache | None, Depends(get_cache)],
     viewer: Annotated[Viewer | None, Depends(optional_viewer)],
+    who: Annotated[tuple[str, bool], Depends(rate_key)],
 ) -> AskResponse:
     """Answer from the indexed paragraphs only, with a citation on every claim."""
+    key, signed_in = who
+    per_hour = settings.ask_per_hour_signed_in if signed_in else settings.ask_per_hour_anonymous
+    if not ask_limiter.allow(key, per_hour) or (
+        not signed_in
+        and not ask_limiter.allow("all-anonymous", settings.ask_per_hour_all_anonymous)
+    ):
+        raise HTTPException(
+            429,
+            "That's a lot of questions in an hour. Try again later"
+            + ("." if signed_in else ", or sign in for a higher limit."),
+        )
     when = body.as_of or date.today()
     if when > date.today():
         raise HTTPException(422, "as_of can't be in the future")

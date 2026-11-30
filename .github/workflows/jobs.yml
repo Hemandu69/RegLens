@@ -15,6 +15,10 @@ on:
         required: true
         default: daily
 
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   run:
     if: vars.RUN_JOBS_IN_ACTIONS == 'true'

@@ -16,6 +16,7 @@ from reglens_api.main import (
     get_reranker,
     get_session,
 )
+from reglens_core.config import settings
 from reglens_core.db.models import Document, Paragraph
 from reglens_core.retrieval import HashEmbedder
 from reglens_ingest.embed import embed_pending
@@ -155,3 +156,31 @@ def test_llm_health_shows_chain_state_without_secrets(client: TestClient) -> Non
         groq["entry"] == "groq:kimi" and groq["available"] is False and groq["daily_limit"] == 900
     )
     assert gemini["available"] is True and gemini["requests_today"] == 1
+
+
+def test_ask_is_rate_limited_per_visitor(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from reglens_api.main import get_provider
+    from reglens_api.ratelimit import ask_limiter
+
+    app.dependency_overrides[get_provider] = lambda: None
+    monkeypatch.setattr(settings, "ask_per_hour_anonymous", 2)
+    ask_limiter.reset()
+    try:
+        codes = [
+            client.post("/ask", json={"question": "identification records"}).status_code
+            for _ in range(3)
+        ]
+    finally:
+        ask_limiter.reset()
+    assert codes == [200, 200, 429]
+
+
+def test_api_docs_are_off_and_security_headers_are_set(client: TestClient) -> None:
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+    res = client.get("/health")
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-frame-options"] == "DENY"
+    assert "default-src 'none'" in res.headers["content-security-policy"]

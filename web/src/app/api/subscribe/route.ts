@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { api, ApiError } from "@/lib/api";
+import { crossSite, sameOrigin } from "@/lib/request";
 
 /** The digest sign-up form posts here; the API sends a confirmation email (double opt-in). */
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return crossSite();
   let body: unknown;
   try {
     body = await request.json();
