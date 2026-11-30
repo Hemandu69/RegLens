@@ -26,6 +26,7 @@ class Message:
     subject: str
     text: str
     html: str
+    reply_to: str | None = None  # e.g. the visitor who used the contact form
 
 
 class Mailer(Protocol):
@@ -69,6 +70,8 @@ class SmtpMailer:
         msg["From"] = self.cfg.email_from
         msg["To"] = m.to
         msg["Subject"] = m.subject
+        if m.reply_to:
+            msg["Reply-To"] = m.reply_to
         msg.set_content(m.text)
         msg.add_alternative(m.html, subtype="html")
         try:
@@ -96,6 +99,7 @@ class ResendMailer:
                 "from": self.cfg.email_from,
                 "to": [m.to],
                 "subject": m.subject,
+                **({"reply_to": m.reply_to} if m.reply_to else {}),
                 "text": m.text,
                 "html": m.html,
             },
@@ -105,8 +109,20 @@ class ResendMailer:
             raise MailError(f"Resend refused the email: HTTP {r.status_code}")
 
 
+class MemoryMailer:
+    """Keeps messages in a list instead of sending. Used by the test suite."""
+
+    name = "memory"
+    sent: list[Message] = []
+
+    def send(self, m: Message) -> None:
+        MemoryMailer.sent.append(m)
+
+
 def make_mailer(cfg: Settings = settings) -> Mailer:
     backend = cfg.email_backend.lower().strip()
+    if backend == "memory":
+        return MemoryMailer()
     if backend == "file":
         return FileMailer(cfg.data_dir / "outbox")
     if backend == "smtp":

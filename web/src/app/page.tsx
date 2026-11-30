@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { AskPanel } from "@/components/AskPanel";
 import { Rosette } from "@/components/Guilloche";
+import { ContactCard } from "@/components/ContactCard";
 import { HowItWorks, LiveRegister } from "@/components/HomeStory";
 
 export default function Home() {
@@ -36,6 +37,7 @@ export default function Home() {
       <Suspense fallback={null}>
         <LiveRegister />
       </Suspense>
+      <ContactCard />
     </div>
   );
 }

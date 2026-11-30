@@ -127,9 +127,45 @@ class User(Base):
     digest_opt_out: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=sa_text("false")
     )
+    # "New sign-in" emails: on by default, at most one a day (last_signin_email_at).
+    signin_emails: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=sa_text("true")
+    )
+    last_signin_email_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (Index("uq_users_lower_email", func.lower(email), unique=True),)
+
+
+class OrgInvite(Base):
+    """Invitations an admin sent by email. Also the per-organisation daily cap on sending."""
+
+    __tablename__ = "org_invites"
+
+    id: Mapped[int] = _pk()
+    org_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    invited_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (Index(None, "org_id", "created_at"),)
+
+
+class ContactMessage(Base):
+    """Questions and feedback from the site's contact form. Kept even if the email fails."""
+
+    __tablename__ = "contact_messages"
+
+    id: Mapped[int] = _pk()
+    name: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    emailed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_text("false"))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (Index(None, "email", "created_at"),)
 
 
 class OrgMembership(Base):

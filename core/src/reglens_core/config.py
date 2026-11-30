@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     # Public address of the web app, used for links in emails.
     site_url: str = "http://localhost:3000"
+    # Where the site's contact form delivers questions and feedback (the owner's inbox).
+    contact_to: str = ""
     # Production: only the web app (which signs every call, signed in or not) may use /ask and
     # /search, so nobody can drain the free LLM quotas by calling the API directly.
     require_signed_requests: bool = False

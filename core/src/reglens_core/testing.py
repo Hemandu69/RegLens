@@ -80,3 +80,15 @@ def engine(db_url: str) -> Iterator[Engine]:
 @pytest.fixture(scope="session")
 def session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def _mail_in_memory(monkeypatch: pytest.MonkeyPatch) -> Iterator[list]:  # type: ignore[type-arg]
+    """No test sends real email or writes to data/outbox: mail goes to MemoryMailer.sent."""
+    from reglens_core.config import settings
+    from reglens_core.mailer import MemoryMailer
+
+    monkeypatch.setattr(settings, "email_backend", "memory")
+    MemoryMailer.sent.clear()
+    yield MemoryMailer.sent
+    MemoryMailer.sent.clear()

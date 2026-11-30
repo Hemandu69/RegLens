@@ -97,6 +97,28 @@ async function setTypes(form: FormData) {
   redirect("/org");
 }
 
+async function setSigninEmails(form: FormData) {
+  "use server";
+  const c = await caller();
+  await api<Me>("/me/signin-emails", { method: "PUT", body: { enabled: form.get("enabled") === "on" }, caller: c });
+  revalidatePath("/org");
+  redirect("/org");
+}
+
+async function inviteByEmail(form: FormData) {
+  "use server";
+  const c = await caller();
+  const email = String(form.get("email") ?? "").trim();
+  let note: string;
+  try {
+    await api(`/orgs/${String(form.get("org_id"))}/invites`, { method: "POST", body: { email }, caller: c });
+    note = `invited=${encodeURIComponent(email)}`;
+  } catch (err) {
+    note = `error=${encodeURIComponent(err instanceof ApiError ? err.message : "Couldn't send the invitation.")}`;
+  }
+  redirect(`/org?${note}`);
+}
+
 async function setDigest(form: FormData) {
   "use server";
   const c = await caller();
@@ -106,9 +128,13 @@ async function setDigest(form: FormData) {
 }
 
 async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">) {
-  const c = await caller();
   const sp = await searchParams;
+  const code = typeof sp.code === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(sp.code) ? sp.code : "";
+  const session = await getSession();
+  if (!session?.uid) redirect(code ? `/signin?code=${code}` : "/signin");
+  const c = { uid: session.uid, org: session.org ?? null };
   const error = typeof sp.error === "string" ? sp.error : null;
+  const invited = typeof sp.invited === "string" ? sp.invited : null;
   const me = await api<Me>("/me", { caller: c });
   const current = me.organisations.find((o) => o.org_id === c.org) ?? me.organisations[0];
   const org = current ? await api<Org>(`/orgs/${current.org_id}`, { caller: { ...c, org: current.org_id } }) : null;
@@ -121,6 +147,16 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
       {error && (
         <p role="alert" className="redtape-edge mt-5 max-w-xl rounded-r-lg px-4 py-3">
           {error}
+        </p>
+      )}
+      {invited && (
+        <p role="status" className="mt-5 max-w-xl rounded-lg border border-guilloche/40 bg-sheet px-4 py-3 text-ink">
+          Invitation sent to <strong>{invited}</strong>. They&rsquo;ll get the code and a link to join.
+        </p>
+      )}
+      {code && (
+        <p role="status" className="mt-5 max-w-xl rounded-lg border border-stamp/40 bg-sheet px-4 py-3 text-ink">
+          You were invited to an organisation. The code is filled in below: press <strong>Join</strong>.
         </p>
       )}
 
@@ -152,6 +188,22 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
                   </button>
                 </form>
               </div>
+            )}
+            {org.role === "admin" && (
+              <form action={inviteByEmail} className="mt-6">
+                <input type="hidden" name="org_id" value={org.org_id} />
+                <label htmlFor="invite_email" className="text-sm font-semibold text-ink-soft">
+                  Or invite a colleague by email
+                </label>
+                <p className="text-sm text-ink-faint">They get the code and a link to join. Up to 20 invitations a day.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input id="invite_email" name="email" type="email" required maxLength={254} placeholder="colleague@company.com"
+                    className="min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2" />
+                  <button type="submit" className="rounded-lg bg-stamp px-4 py-2 font-semibold text-white hover:bg-stamp-deep">
+                    Send invitation
+                  </button>
+                </div>
+              </form>
             )}
           </section>
           <aside className="space-y-8">
@@ -217,7 +269,19 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
                 Save
               </button>
             </form>
-            <JoinForm compact />
+            <form action={setSigninEmails} className="space-y-2">
+              <p className="text-sm font-semibold text-ink-soft">Sign-in emails</p>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" name="enabled" defaultChecked={me.signin_emails} className="mt-1 accent-[var(--stamp)]" />
+                <span>
+                  Tell me when my account signs in (at most once a day).
+                </span>
+              </label>
+              <button type="submit" className="rounded-lg border border-ink/20 px-4 py-2 font-medium hover:border-stamp">
+                Save
+              </button>
+            </form>
+            <JoinForm compact code={code} />
             {me.is_admin && (
               <p>
                 <a href="/admin" className="text-sm font-semibold text-stamp underline decoration-1 underline-offset-4">
@@ -270,14 +334,14 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
               </button>
             </form>
           </section>
-          <JoinForm />
+          <JoinForm code={code} />
         </div>
       )}
     </>
   );
 }
 
-function JoinForm({ compact = false }: { compact?: boolean }) {
+function JoinForm({ compact = false, code = "" }: { compact?: boolean; code?: string }) {
   return (
     <section className={compact ? "" : "rounded-2xl border border-ink/10 bg-sheet p-6 sm:p-8"}>
       <h2 className={compact ? "text-sm font-semibold text-ink-soft" : "text-xl font-bold"}>Join with an invite code</h2>
@@ -285,7 +349,7 @@ function JoinForm({ compact = false }: { compact?: boolean }) {
         <label htmlFor="invite_code" className="sr-only">
           Invite code
         </label>
-        <input id="invite_code" name="invite_code" required minLength={6} className="figures min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2" />
+        <input id="invite_code" name="invite_code" required minLength={6} defaultValue={code} className="figures min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2" />
         <button type="submit" className="rounded-lg border border-ink/20 px-4 py-2 font-medium hover:border-stamp">
           Join
         </button>

@@ -93,6 +93,7 @@ export type Me = {
   email: string;
   name: string | null;
   digest: boolean;
+  signin_emails: boolean;
   is_admin: boolean;
   organisations: Membership[];
 };

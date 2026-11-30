@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { providers, signIn } from "@/auth";
 import { Rosette } from "@/components/Guilloche";
@@ -25,7 +26,9 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-export default function SignInPage() {
+const CODE = /^[A-Za-z0-9_-]{6,64}$/;
+
+export default function SignInPage({ searchParams }: PageProps<"/signin">) {
   return (
     <div className="relative mx-auto max-w-6xl overflow-hidden px-5 pt-8 sm:px-8">
       <div className="pointer-events-none absolute right-0 top-4 hidden w-[28rem] opacity-70 md:block lg:right-8" aria-hidden="true">
@@ -45,23 +48,9 @@ export default function SignInPage() {
               (see the README).
             </p>
           )}
-          {providers.map((p) => (
-            <form
-              key={p.id}
-              action={async () => {
-                "use server";
-                await signIn(p.id, { redirectTo: "/org" });
-              }}
-            >
-              <button
-                type="submit"
-                className="flex w-full items-center justify-center gap-3 rounded-xl border border-ink/20 bg-paper px-4 py-3 font-semibold text-ink transition-colors hover:border-stamp"
-              >
-                {ICONS[p.id]}
-                Continue with {p.name}
-              </button>
-            </form>
-          ))}
+          <Suspense fallback={<Buttons next="/org" />}>
+            <ButtonsFor searchParams={searchParams} />
+          </Suspense>
         </div>
         <p className="mt-6 text-[0.82rem] leading-relaxed text-ink-faint">
           RegLens receives your name and email from {providers.map((p) => p.name).join(" or ") || "the provider"} and
@@ -69,5 +58,36 @@ export default function SignInPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+/** Coming from an invitation link: return to /org with the code filled in. */
+async function ButtonsFor({ searchParams }: Pick<PageProps<"/signin">, "searchParams">) {
+  const sp = await searchParams;
+  const code = typeof sp.code === "string" && CODE.test(sp.code) ? sp.code : null;
+  return <Buttons next={code ? `/org?code=${code}` : "/org"} />;
+}
+
+function Buttons({ next }: { next: string }) {
+  return (
+    <>
+      {providers.map((p) => (
+        <form
+          key={p.id}
+          action={async () => {
+            "use server";
+            await signIn(p.id, { redirectTo: next });
+          }}
+        >
+          <button
+            type="submit"
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-ink/20 bg-paper px-4 py-3 font-semibold text-ink transition-colors hover:border-stamp"
+          >
+            {ICONS[p.id]}
+            Continue with {p.name}
+          </button>
+        </form>
+      ))}
+    </>
   );
 }

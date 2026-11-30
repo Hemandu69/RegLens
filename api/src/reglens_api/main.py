@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api import (
     routes_admin,
+    routes_contact,
     routes_digest,
     routes_documents,
     routes_orgs,
@@ -83,6 +84,7 @@ app.include_router(routes_admin.build(get_session))
 app.include_router(routes_orgs.build(get_factory))
 app.include_router(routes_tracker.build(get_factory))
 app.include_router(routes_review.build(get_factory, get_embedder))
+app.include_router(routes_contact.build(get_factory))
 
 
 class SearchHit(BaseModel):

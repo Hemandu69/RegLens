@@ -48,6 +48,7 @@ known-first-party = ["reglens_core", "reglens_api", "reglens_ingest", "reglens_e
 [tool.ruff.lint.per-file-ignores]
 "core/migrations/versions/*.py" = ["E501"]
 "ingest/tests/rbi_fakes.py" = ["E501"]
+"core/src/reglens_core/emails.py" = ["E501"]  # inline-styled HTML email templates
 
 [tool.pytest.ini_options]
 testpaths = ["core/tests", "api/tests", "ingest/tests", "eval/tests"]

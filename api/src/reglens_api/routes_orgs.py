@@ -9,23 +9,37 @@
 - PATCH /orgs/{id}            admins set the business types (they filter tracker and digest)
 - POST /orgs/{id}/invite      admins rotate the invite code
 - PUT  /me/digest             turn the weekly digest email on or off
+- PUT  /me/signin-emails      turn the "new sign-in" email on or off
+- POST /orgs/{id}/invites     admins invite a colleague by email (20 a day per organisation)
+
+Account emails (welcome, new sign-in, organisation created, member joined, invitation) are
+sent in the background after the response; see reglens_api.notify.
 - GET  /orgs/{id}/history     the organisation's questions and answers (row-level security)
 """
 
 import re
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import Viewer, membership_role, require_system, require_viewer
+from reglens_api.notify import deliver, site
 from reglens_api.routes_admin import admin_emails
-from reglens_core.db.models import Answer, Organisation, OrgMembership, Question, User
+from reglens_core import emails
+from reglens_core.db.models import (
+    Answer,
+    Organisation,
+    OrgInvite,
+    OrgMembership,
+    Question,
+    User,
+)
 from reglens_core.db.session import org_session
 from reglens_core.db.vocab import BusinessType, OrgRole
 
@@ -50,12 +64,21 @@ class MeOut(BaseModel):
     email: str
     name: str | None
     digest: bool = True
+    signin_emails: bool = True
     is_admin: bool = False  # may open /admin (ADMIN_EMAILS)
     organisations: list[Membership]
 
 
 class DigestIn(BaseModel):
     enabled: bool
+
+
+class InviteIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+
+
+INVITES_PER_DAY = 20
+SIGNIN_EMAIL_GAP = timedelta(hours=20)
 
 
 class OrgPatch(BaseModel):
@@ -143,16 +166,26 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
     @router.post(
         "/internal/users/sync", response_model=MeOut, dependencies=[Depends(require_system)]
     )
-    def sync_user(body: SyncIn, factory: Factory) -> MeOut:
+    def sync_user(body: SyncIn, factory: Factory, tasks: BackgroundTasks) -> MeOut:
+        # Auth.js calls this once per sign-in (only then does it hand over the user).
         email = body.email.lower()
+        now = datetime.now(UTC)
         with factory.begin() as s:
             user = s.scalar(select(User).where(func.lower(User.email) == email))
             if user is None:
-                user = User(email=email, name=body.name)
+                user = User(email=email, name=body.name, last_signin_email_at=now)
                 s.add(user)
                 s.flush()
-            elif body.name and not user.name:
-                user.name = body.name
+                tasks.add_task(deliver, emails.welcome(user.email, user.name, site()))
+            else:
+                if body.name and not user.name:
+                    user.name = body.name
+                last = user.last_signin_email_at
+                if user.signin_emails and (last is None or now - last >= SIGNIN_EMAIL_GAP):
+                    user.last_signin_email_at = now
+                    tasks.add_task(
+                        deliver, emails.signin_notice(user.email, user.name, now, site())
+                    )
             return MeOut(
                 user_id=user.id,
                 email=user.email,
@@ -171,9 +204,19 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                 email=user.email,
                 name=user.name,
                 digest=not user.digest_opt_out,
+                signin_emails=user.signin_emails,
                 is_admin=user.email.lower() in admin_emails(),
                 organisations=_memberships(s, user.id),
             )
+
+    @router.put("/me/signin-emails", response_model=MeOut)
+    def set_signin_emails(body: DigestIn, viewer: ViewerDep, factory: Factory) -> MeOut:
+        with factory.begin() as s:
+            user = s.get(User, viewer.user_id)
+            if user is None:
+                raise HTTPException(401, "unknown user")
+            user.signin_emails = body.enabled
+        return me(viewer, factory)
 
     @router.put("/me/digest", response_model=MeOut)
     def set_digest(body: DigestIn, viewer: ViewerDep, factory: Factory) -> MeOut:
@@ -195,7 +238,9 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             return _org_out(s, org, OrgRole.ADMIN.value)
 
     @router.post("/orgs", response_model=OrgOut, status_code=201)
-    def create_org(body: OrgIn, viewer: ViewerDep, factory: Factory) -> OrgOut:
+    def create_org(
+        body: OrgIn, viewer: ViewerDep, factory: Factory, tasks: BackgroundTasks
+    ) -> OrgOut:
         with factory.begin() as s:
             org = Organisation(
                 name=body.name.strip(),
@@ -207,10 +252,16 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             s.flush()
             s.add(OrgMembership(org_id=org.id, user_id=viewer.user_id, role=OrgRole.ADMIN.value))
             s.flush()
+            admin = s.get_one(User, viewer.user_id)
+            tasks.add_task(
+                deliver, emails.org_created(admin.email, org.name, org.invite_code, site())
+            )
             return _org_out(s, org, OrgRole.ADMIN.value)
 
     @router.post("/orgs/join", response_model=OrgOut)
-    def join_org(body: JoinIn, viewer: ViewerDep, factory: Factory) -> OrgOut:
+    def join_org(
+        body: JoinIn, viewer: ViewerDep, factory: Factory, tasks: BackgroundTasks
+    ) -> OrgOut:
         with factory.begin() as s:
             org = s.scalar(select(Organisation).where(Organisation.invite_code == body.invite_code))
             if org is None:
@@ -219,6 +270,20 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             if existing is None:
                 s.add(OrgMembership(org_id=org.id, user_id=viewer.user_id))
                 s.flush()
+                member = s.get_one(User, viewer.user_id)
+                who = member.name or member.email
+                tasks.add_task(deliver, emails.joined_member(member.email, org.name, site()))
+                admins = s.scalars(
+                    select(User.email)
+                    .join(OrgMembership, OrgMembership.user_id == User.id)
+                    .where(
+                        OrgMembership.org_id == org.id,
+                        OrgMembership.role == OrgRole.ADMIN.value,
+                        User.id != member.id,
+                    )
+                ).all()
+                for to in admins:
+                    tasks.add_task(deliver, emails.joined_admin(to, org.name, who, site()))
             return _org_out(s, org, existing.role if existing else OrgRole.MEMBER.value)
 
     @router.get("/orgs/{org_id}", response_model=OrgOut)
@@ -226,6 +291,35 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
         with factory() as s:
             role = membership_role(s, viewer, org_id)
             return _org_out(s, s.get_one(Organisation, org_id), role)
+
+    @router.post("/orgs/{org_id}/invites", status_code=202)
+    def invite(
+        org_id: UUID, body: InviteIn, viewer: ViewerDep, factory: Factory, tasks: BackgroundTasks
+    ) -> dict[str, str]:
+        to = body.email.strip().lower()
+        with factory.begin() as s:
+            if membership_role(s, viewer, org_id) != OrgRole.ADMIN.value:
+                raise HTTPException(403, "only admins can invite people")
+            org = s.get_one(Organisation, org_id)
+            since = datetime.now(UTC) - timedelta(days=1)
+            sent = s.scalar(
+                select(func.count(OrgInvite.id)).where(
+                    OrgInvite.org_id == org_id, OrgInvite.created_at >= since
+                )
+            )
+            if (sent or 0) >= INVITES_PER_DAY:
+                raise HTTPException(429, f"{INVITES_PER_DAY} invitations a day: try again tomorrow")
+            if not org.invite_code:
+                org.invite_code = secrets.token_urlsafe(12)
+            inviter = s.get_one(User, viewer.user_id)
+            s.add(OrgInvite(org_id=org_id, email=to, invited_by_id=viewer.user_id))
+            tasks.add_task(
+                deliver,
+                emails.invitation(
+                    to, org.name, inviter.name or inviter.email, org.invite_code, site()
+                ),
+            )
+        return {"status": "sent", "email": to}
 
     @router.post("/orgs/{org_id}/invite", response_model=OrgOut)
     def rotate_invite(org_id: UUID, viewer: ViewerDep, factory: Factory) -> OrgOut:
