@@ -38,11 +38,23 @@ optimistic by construction: the system was tuned on them.
 | Cost | $0 (free LLM tiers; local ONNX embeddings) |
 | API memory in production | ~280 MB (fits Render's free 512 MB) |
 
-**Held-out test:** pending. 24 questions across the four directions, written by Claude from
-the document text only and never run before the single scored run (`uv run python -m
-reglens_eval.heldout`). Claude had seen many RegLens answers while building it, so these are
-weaker evidence than questions written blind by someone else; questions from a compliance
-reviewer would be the next step.
+**Held-out test** (run once, 30 Nov 2026, commit `8ee70f6`; nothing was tuned on it):
+24 questions across the four directions (21 answerable, 3 out of scope), written from the
+document text and never tried on RegLens before this run.
+
+| What | Result |
+|---|---|
+| Right paragraph in the top 5 (hybrid search) | **90.5%** (95% CI 76-100%) |
+| Answerable questions answered | **95%** (20 of 21) |
+| Answers citing a correct supporting paragraph | **95%** (19 of 20) |
+| Out-of-scope questions declined | **100%** (3 of 3) |
+| Declines that were right to decline | 75% (3 of 4) |
+
+The misses: one answer cited the wrong paragraph (a UAPA unfreezing deadline), and one
+answerable question was declined (PPI net worth). Caveat: Claude wrote these questions after
+building the system, so they are weaker evidence than questions written blind by a
+compliance reviewer. With 21 answerable questions one question is about 5 points, so treat
+the dev and held-out numbers as the same level, not as a held-out improvement.
 
 Also measured:
 
