@@ -1,5 +1,6 @@
 """The source viewer's API: a document as it stood on a date, and a paragraph's history."""
 
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import date
@@ -83,3 +84,25 @@ def test_unknown_ids_are_404(setup: tuple[TestClient, int, int, int]) -> None:
     client = setup[0]
     assert client.get("/documents/999999999").status_code == 404
     assert client.get("/paragraphs/999999999/history").status_code == 404
+
+
+def test_stats_are_counts_only() -> None:
+    """The /recruiter page's numbers: public counts and metrics, never anyone's data."""
+    from fastapi.testclient import TestClient
+
+    from reglens_api.main import app
+
+    body = TestClient(app).get("/stats").json()
+    for key in ("documents_in_force", "paragraphs_in_force", "approved_changes", "answers_given"):
+        assert isinstance(body[key], int)
+    text = str(body)
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text)  # no email addresses
+    assert not {"notes", "query", "email", "org_id", "user_id"} & _keys(body)
+
+
+def _keys(value: object) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys(v)}
+    return set()

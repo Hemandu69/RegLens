@@ -92,6 +92,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/digest" className="text-guilloche underline decoration-1 underline-offset-4">
                 This week&rsquo;s changes
               </Link>
+              <br />
+              <Link href="/recruiter" className="text-guilloche underline decoration-1 underline-offset-4">
+                How RegLens is built
+              </Link>
             </p>
           </div>
         </footer>

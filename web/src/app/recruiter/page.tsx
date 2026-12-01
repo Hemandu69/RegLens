@@ -1,0 +1,424 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { cache, Suspense } from "react";
+
+import { Seal } from "@/components/Guilloche";
+import { api } from "@/lib/api";
+import { formatDate, shortTitle } from "@/lib/format";
+
+export const metadata: Metadata = {
+  title: "How RegLens is built",
+  description:
+    "The engineering behind RegLens: paragraph-level parsing and versioning of RBI directions, hybrid retrieval, cited answers that abstain, a held-out evaluation and production hardening.",
+};
+
+const REPO = "https://github.com/Hemandu69/RegLens";
+const code = (path: string) => `${REPO}/blob/main/${path}`;
+
+type Metric = { key: string; label: string; value: number; at: string; git_sha: string };
+type Stats = {
+  documents_in_force: number;
+  documents_repealed: number;
+  paragraphs_in_force: number;
+  paragraph_versions: number;
+  chunks_indexed: number;
+  approved_changes: number;
+  answers_given: number;
+  evals: Record<string, Metric[]>;
+  ablation: { at: string; questions: number | null; modes: Record<string, { "recall@5": number; "mrr@5": number | null }> } | null;
+  showcase: {
+    versioned_paragraph: { document_id: number; paragraph_id: number; para_no: string; versions: number; title: string } | null;
+    repealed_document: { document_id: number; title: string; withdrawn_on: string } | null;
+  };
+};
+
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+const num = (v: number) => v.toLocaleString("en-IN");
+
+export default function RecruiterPage() {
+  return (
+    <div className="mx-auto max-w-6xl px-5 pt-8 sm:px-8">
+      <header className="max-w-3xl">
+        <p className="text-sm text-ink-soft">For recruiters and engineers</p>
+        <h1 className="mt-2 text-[clamp(2.2rem,5vw,3.6rem)] font-extrabold leading-[1.02] tracking-[-0.035em]">
+          What I built, how it works, and how I know it works.
+        </h1>
+        <p className="reading mt-5 text-lg leading-relaxed text-ink-soft">
+          RegLens reads the Reserve Bank of India&rsquo;s directions paragraph by paragraph and answers
+          compliance questions with a citation on every sentence, or says the rules don&rsquo;t cover it.
+          I built it end to end: scraping, parsing, versioning, retrieval, evaluation, the product and its
+          deployment, on free tiers only.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link href="/" className="rounded-xl bg-stamp px-5 py-2.5 font-semibold text-white hover:bg-stamp-deep">
+            Try RegLens
+          </Link>
+          <a href={REPO} target="_blank" rel="noreferrer" className="rounded-xl border border-ink/20 px-5 py-2.5 font-semibold text-ink hover:border-stamp hover:text-stamp">
+            Read the source on GitHub
+          </a>
+          <a href="#tour" className="rounded-xl px-2 py-2.5 font-semibold text-guilloche underline decoration-1 underline-offset-4">
+            Take the two-minute tour
+          </a>
+        </div>
+      </header>
+
+      <Suspense fallback={<Loading />}>
+        <LiveNumbers />
+      </Suspense>
+
+      <section id="tour" aria-labelledby="tour-h" className="mt-24 scroll-mt-8">
+        <h2 id="tour-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">
+          The two-minute tour
+        </h2>
+        <p className="mt-2 max-w-2xl text-ink-soft">No account needed for the first four steps.</p>
+        <Suspense fallback={<Tour />}>
+          <TourWithLinks />
+        </Suspense>
+      </section>
+
+      <section aria-labelledby="arch-h" className="mt-24">
+        <h2 id="arch-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">How a question becomes a cited answer</h2>
+        <p className="mt-2 max-w-2xl text-ink-soft">
+          Four services, one Postgres. No queues or microservices: each piece is small enough to read in an afternoon.
+        </p>
+        <Pipeline />
+      </section>
+
+      <section aria-labelledby="dec-h" className="mt-24">
+        <h2 id="dec-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">Decisions worth asking me about</h2>
+        <dl className="mt-8 grid gap-x-12 gap-y-9 md:grid-cols-2">
+          {DECISIONS.map((d) => (
+            <div key={d.title} className="border-t border-rule pt-4">
+              <dt className="text-lg font-bold leading-snug">{d.title}</dt>
+              <dd className="mt-2 leading-relaxed text-ink-soft">
+                {d.body}{" "}
+                <a href={code(d.path)} target="_blank" rel="noreferrer" className="whitespace-nowrap text-guilloche underline decoration-1 underline-offset-4">
+                  Read the code
+                </a>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section aria-labelledby="q-h" className="mt-24">
+        <h2 id="q-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">Measured, not assumed</h2>
+        <p className="mt-2 max-w-2xl text-ink-soft">
+          Questions are split 60/40 before any tuning. Everything is tuned on the development set; the
+          held-out set is written separately and run once per release. A retrieval gate in CI blocks
+          merges that make search worse.
+        </p>
+        <Suspense fallback={<Loading />}>
+          <Quality />
+        </Suspense>
+      </section>
+
+      <section aria-labelledby="stack-h" className="mt-24 border-t border-rule pt-8">
+        <h2 id="stack-h" className="text-xl font-bold">Stack</h2>
+        <dl className="mt-4 grid gap-x-10 gap-y-3 text-[0.95rem] sm:grid-cols-[10rem_minmax(0,1fr)]">
+          {STACK.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="font-semibold text-ink">{k}</dt>
+              <dd className="text-ink-soft">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="mt-20 flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-ink/15 bg-sheet p-7 sm:p-9">
+        <div>
+          <p className="text-2xl font-extrabold tracking-[-0.02em]">Built by Hemendu Tapraniya</p>
+          <p className="mt-1 text-ink-soft">Happy to walk through any part of it, from the parser to the evaluation.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <a href={REPO} target="_blank" rel="noreferrer" className="rounded-xl bg-ink px-5 py-2.5 font-semibold text-paper hover:bg-ink-soft">GitHub</a>
+          <Link href="/#contact" className="rounded-xl border border-ink/20 px-5 py-2.5 font-semibold text-ink hover:border-stamp hover:text-stamp">Send me a message</Link>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="mt-10 flex items-center gap-3 text-ink-soft" role="status">
+      <Seal size={32} className="turning text-guilloche" /> Reading the live numbers…
+    </div>
+  );
+}
+
+// One request per page view, shared by every section that needs it.
+const getStats = cache(async (): Promise<Stats | null> => api<Stats>("/stats").catch(() => null));
+
+async function LiveNumbers() {
+  const s = await getStats();
+  if (!s) return null;
+  const items: [string, string, string][] = [
+    [num(s.paragraphs_in_force), "paragraphs in force", "each one citable on its own"],
+    [num(s.paragraph_versions), "paragraph versions", "older wording kept with its dates"],
+    [num(s.approved_changes), "amendments applied", "every one approved by a person"],
+    [num(s.documents_repealed), "repealed documents handled", "used only for earlier dates"],
+    [num(s.answers_given), "questions answered", "or declined when not covered"],
+  ];
+  return (
+    <dl className="mt-14 grid grid-cols-2 gap-x-6 gap-y-8 border-y border-rule py-8 sm:grid-cols-3 lg:grid-cols-5">
+      {items.map(([n, label, note]) => (
+        <div key={label}>
+          <dt className="sr-only">{label}</dt>
+          <dd>
+            <span className="figures block text-[clamp(1.8rem,3vw,2.4rem)] font-extrabold leading-none tracking-[-0.03em] text-ink">{n}</span>
+            <span className="mt-2 block font-semibold text-ink">{label}</span>
+            <span className="block text-sm text-ink-faint">{note}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+type Step = { title: string; body: string; href?: string; cta?: string };
+
+function steps(s: Stats | null): Step[] {
+  const v = s?.showcase.versioned_paragraph;
+  const r = s?.showcase.repealed_document;
+  return [
+    {
+      title: "Ask a real compliance question",
+      body: "Every sentence of the answer carries the paragraph it came from. Hover a citation to see the source on the right.",
+      href: `/?q=${encodeURIComponent("How often must an NBFC update KYC for high-risk customers?")}`,
+      cta: "Open with the question filled in",
+    },
+    {
+      title: "Ask about the past",
+      body: "Set “Rules in force on” to 1 October 2025 and ask about the cooling-off period on digital loans: the answer cites the repealed 2025 Digital Lending Directions, while today’s cites the rules that replaced them.",
+      href: `/?q=${encodeURIComponent("What is the minimum cooling-off period on a digital loan?")}`,
+      cta: "Try both dates",
+    },
+    {
+      title: "See a paragraph’s history",
+      body: v
+        ? `Paragraph ${v.para_no} of the ${shortTitle(v.title)} has ${v.versions} versions, each with the dates it was in force and the change that produced it.`
+        : "Click any paragraph number in a direction to see every version of it and the change that produced each.",
+      href: v ? `/documents/${v.document_id}?para=${v.paragraph_id}` : "/coverage",
+      cta: "Open the history",
+    },
+    {
+      title: "See how a repeal is handled",
+      body: r
+        ? `RBI repealed the ${shortTitle(r.title)} on ${formatDate(r.withdrawn_on)}. RegLens keeps it for questions about earlier dates and never uses it after.`
+        : "Repealed directions stay available for earlier dates and are never used after the repeal.",
+      href: r ? `/documents/${r.document_id}` : "/coverage",
+      cta: "Open the repealed direction",
+    },
+    {
+      title: "Share, follow and track (sign in)",
+      body: "Share any cited answer as a public page with a link preview, follow paragraphs to get an email when a reviewed change lands, and track obligations with your team.",
+      href: "/signin",
+      cta: "Sign in with Google",
+    },
+  ];
+}
+
+function Tour({ stats = null }: { stats?: Stats | null }) {
+  return (
+    <ol className="mt-8 divide-y divide-rule border-y border-rule">
+      {steps(stats).map((st, i) => (
+        <li key={st.title} className="grid gap-x-6 gap-y-2 py-6 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] sm:items-baseline">
+          <span className="figures text-3xl font-extrabold text-stamp">{i + 1}</span>
+          <div>
+            <p className="text-lg font-bold">{st.title}</p>
+            <p className="mt-1 max-w-2xl leading-relaxed text-ink-soft">{st.body}</p>
+          </div>
+          {st.href && (
+            <Link href={st.href} className="whitespace-nowrap font-semibold text-guilloche underline decoration-1 underline-offset-4">
+              {st.cta}
+            </Link>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+async function TourWithLinks() {
+  return <Tour stats={await getStats()} />;
+}
+
+async function Quality() {
+  const s = await getStats();
+  if (!s) return null;
+  const splits = [
+    ["dev", "Development set (used for tuning)"],
+    ["heldout", "Held-out set (never tuned on)"],
+  ].filter(([k]) => s.evals[k]?.length);
+  const modes = s.ablation?.modes;
+  return (
+    <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[30rem] border-collapse text-left">
+          <caption className="sr-only">Evaluation results</caption>
+          <thead>
+            <tr className="border-b border-rule text-sm text-ink-soft">
+              <th scope="col" className="py-2 pr-4 font-semibold">Metric</th>
+              {splits.map(([k, label]) => (
+                <th key={k} scope="col" className="px-3 py-2 text-right font-semibold">{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(s.evals.dev ?? s.evals.heldout ?? []).map((m) => (
+              <tr key={m.key} className="border-b border-rule last:border-0">
+                <th scope="row" className="py-3 pr-4 font-normal text-ink">{m.label}</th>
+                {splits.map(([k]) => {
+                  const v = s.evals[k]?.find((x) => x.key === m.key);
+                  return (
+                    <td key={k} className="figures px-3 py-3 text-right font-semibold">
+                      {v ? pct(v.value) : "–"}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-3 text-sm text-ink-faint">
+          Latest runs, each tied to the commit it measured. Abstention metrics count questions the
+          directions don&rsquo;t cover: RegLens should decline them.
+        </p>
+      </div>
+      {modes && (
+        <figure>
+          <figcaption className="font-semibold">Which search finds the right paragraph?</figcaption>
+          <p className="text-sm text-ink-faint">
+            Recall@5 on {s.ablation?.questions ?? "the"} development questions, {formatDate(s.ablation?.at.slice(0, 10) ?? null)}
+          </p>
+          <div className="mt-4 space-y-3">
+            {(
+              [
+                ["vector", "Embeddings only"],
+                ["fts", "Keywords only (BM25-style)"],
+                ["hybrid", "Hybrid, fused with RRF"],
+              ] as const
+            ).map(([k, label]) => {
+              const v = modes[k]?.["recall@5"] ?? 0;
+              return (
+                <div key={k}>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-ink">{label}</span>
+                    <span className="figures font-semibold">{pct(v)}</span>
+                  </div>
+                  <div className="mt-1 h-2.5 rounded-full bg-rule">
+                    <div className={`h-2.5 rounded-full ${k === "hybrid" ? "bg-stamp" : "bg-guilloche/70"}`} style={{ width: `${v * 100}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+            Keywords alone trail well behind on paraphrased questions. Embeddings alone and hybrid
+            land within a question or two of each other, which is noise at this sample size, so both
+            are shown rather than the flattering one.
+          </p>
+        </figure>
+      )}
+    </div>
+  );
+}
+
+function Pipeline() {
+  const boxes = [
+    { x: 0, title: "rbi.org.in", lines: ["RSS feed + direction pages", "polite: robots.txt, 3 s apart"] },
+    { x: 200, title: "Ingest worker", lines: ["parse paragraphs + numbering", "link amendments → versions", "embed (ONNX, 512 MB)"] },
+    { x: 400, title: "PostgreSQL", lines: ["pgvector + full text", "paragraph versions by date", "row-level security per team"] },
+    { x: 600, title: "FastAPI", lines: ["hybrid search (RRF)", "free LLM fallback chain", "every claim validated"] },
+    { x: 800, title: "Next.js", lines: ["cited answers, tracker", "share pages, follow alerts", "signed calls, strict CSP"] },
+  ];
+  return (
+    <div className="mt-8 overflow-x-auto rounded-2xl border border-ink/10 bg-sheet p-5">
+      <svg viewBox="0 0 980 250" className="min-w-[46rem]" role="img" aria-labelledby="pipe-t">
+        <title id="pipe-t">RBI website to ingest worker to PostgreSQL to FastAPI to Next.js, with GitHub Actions running the daily import and a human review step before changes are used.</title>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="var(--stamp)" />
+          </marker>
+        </defs>
+        {boxes.map((b, i) => (
+          <g key={b.title} transform={`translate(${b.x},20)`}>
+            <rect width="170" height="120" rx="12" fill="var(--paper)" stroke="var(--ink)" strokeOpacity="0.25" />
+            <text x="14" y="30" fontSize="15" fontWeight="800" fill="var(--ink)">{b.title}</text>
+            {b.lines.map((l, j) => (
+              <text key={l} x="14" y={56 + j * 20} fontSize="11.5" fill="var(--ink-soft)">{l}</text>
+            ))}
+            {i < boxes.length - 1 && (
+              <line x1="172" y1="60" x2="196" y2="60" stroke="var(--stamp)" strokeWidth="2" markerEnd="url(#arrow)" />
+            )}
+          </g>
+        ))}
+        <g transform="translate(200,175)">
+          <rect width="370" height="56" rx="10" fill="none" stroke="var(--guilloche)" strokeDasharray="5 5" />
+          <text x="14" y="24" fontSize="12.5" fontWeight="700" fill="var(--guilloche)">Human review queue</text>
+          <text x="14" y="43" fontSize="11.5" fill="var(--ink-soft)">amendments and obligations wait here; nothing unreviewed reaches users</text>
+        </g>
+        <g transform="translate(600,175)">
+          <rect width="370" height="56" rx="10" fill="none" stroke="var(--ink)" strokeOpacity="0.3" strokeDasharray="5 5" />
+          <text x="14" y="24" fontSize="12.5" fontWeight="700" fill="var(--ink)">GitHub Actions</text>
+          <text x="14" y="43" fontSize="11.5" fill="var(--ink-soft)">CI + retrieval gate · daily import · Monday digest</text>
+        </g>
+        <line x1="385" y1="140" x2="385" y2="172" stroke="var(--guilloche)" strokeWidth="1.5" strokeDasharray="3 4" />
+      </svg>
+    </div>
+  );
+}
+
+const DECISIONS = [
+  {
+    title: "Every sentence cites a paragraph, or RegLens declines",
+    body: "The model must tag each claim with source labels; a validator checks every label exists and every number appears in the cited text. Anything unsupported is dropped, and if nothing survives, the answer is “not covered”.",
+    path: "core/src/reglens_core/answering/validate.py",
+  },
+  {
+    title: "Paragraph-level versions, so you can ask about any date",
+    body: "Each direction is split at RBI’s own numbering (5(1)(ii), 38(d)). Amendments become new versions with effective dates, so “rules in force on 1 Oct 2025” is a filter, not a guess.",
+    path: "core/src/reglens_core/amendments/review.py",
+  },
+  {
+    title: "Real regulatory churn, handled",
+    body: "On 28 Nov 2025 RBI repealed 9,445 circulars, including the KYC and Digital Lending directions RegLens covered. A corrections layer records repeals by official URL; repealed text stays for earlier dates and is never used after.",
+    path: "ingest/src/reglens_ingest/corrections.py",
+  },
+  {
+    title: "Hybrid search with measured trade-offs",
+    body: "pgvector embeddings and a BM25-style full-text score fused with weighted reciprocal rank fusion; the weight was tuned on the dev set only. A cross-encoder reranker is built in but off in production, where memory is capped at 512 MB.",
+    path: "core/src/reglens_core/retrieval/search.py",
+  },
+  {
+    title: "A parser that respects legal numbering",
+    body: "A label stack tells (i) the roman numeral from (i) the letter after (h), keeps lists as siblings, and resets on chapters. Parser changes are diffed across every stored document before release.",
+    path: "ingest/src/reglens_ingest/parse/assemble.py",
+  },
+  {
+    title: "Teams can’t see each other’s data",
+    body: "Postgres row-level security scopes trackers and question history per organisation; the API runs those queries as a restricted role, and the web server signs every call with an HMAC token.",
+    path: "core/src/reglens_core/db/session.py",
+  },
+  {
+    title: "Exactly-once change alerts",
+    body: "Following a paragraph emails you when a reviewed change is approved. Alerts are claimed with row locks, so the API and the daily job can both run without double-sending.",
+    path: "core/src/reglens_core/watch.py",
+  },
+  {
+    title: "Production on free tiers, hardened",
+    body: "ONNX embeddings fit Render’s 512 MB; a fallback chain spreads load over free LLM tiers; notes are AES-GCM encrypted at rest; strict CSP, rate limits and signed requests keep the API closed.",
+    path: "core/src/reglens_core/crypto.py",
+  },
+];
+
+const STACK: [string, string][] = [
+  ["Backend", "Python 3.12, FastAPI, SQLAlchemy 2, Alembic, uv workspace"],
+  ["Data", "PostgreSQL 17 (Neon), pgvector, full-text search, row-level security"],
+  ["Retrieval", "fastembed / ONNX (bge-small), RRF fusion, optional cross-encoder reranker"],
+  ["LLMs", "Gemini, Groq and OpenRouter free tiers behind one fallback chain"],
+  ["Frontend", "Next.js 16 (cache components, server actions), React 19, Tailwind, Auth.js"],
+  ["Ops", "Render, Vercel, GitHub Actions (CI, quality gate, scheduler), Resend email"],
+  ["Testing", "pytest against real Postgres, a dev and a held-out question set, CI retrieval gate"],
+];

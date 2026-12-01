@@ -60,6 +60,8 @@ type State =
   | { kind: "error"; message: string };
 
 const noSubscription = () => () => {};
+// A link like /?q=... fills in the question (never sends it: a link mustn't spend quota).
+const linkedQuestion = () => (new URLSearchParams(window.location.search).get("q") ?? "").slice(0, 1000);
 
 const TYPED = [
   "within how many days must a customer's local address be verified?",
@@ -109,7 +111,9 @@ function useTypedPlaceholder(active: boolean): string {
 }
 
 export function AskPanel() {
-  const [question, setQuestion] = useState("");
+  const linked = useSyncExternalStore(noSubscription, linkedQuestion, () => "");
+  const [typed, setQuestion] = useState<string | null>(null);
+  const question = typed ?? linked;
   // "Today" is read only in the browser: a prerendered page mustn't freeze a date.
   // The server snapshot is "", so the date field fills in on hydration.
   const today = useSyncExternalStore(noSubscription, todayIso, () => "");

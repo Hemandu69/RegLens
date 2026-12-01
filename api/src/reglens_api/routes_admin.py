@@ -62,6 +62,33 @@ def _job(j: Job | None) -> dict[str, Any] | None:
     }
 
 
+def headline_evals(s: Session) -> dict[str, list[dict[str, Any]]]:
+    """Newest value of each headline metric per split (dev, heldout), with when and which code."""
+    # Each eval script stores its own kind of run ("hybrid" retrieval, "answer", ...):
+    # take the newest of each kind per split and pick out the headline numbers.
+    evals: dict[str, list[dict[str, Any]]] = {}
+    for run in s.scalars(select(EvalRun).order_by(EvalRun.created_at.desc()).limit(50)):
+        rows = evals.setdefault(run.split, [])
+        seen = {r["key"] for r in rows}
+        for kind, metric, label in HEADLINE_METRICS:
+            key = f"{kind}.{metric}"
+            value = (run.metrics.get(kind) or {}).get(metric)
+            if key not in seen and isinstance(value, int | float):
+                rows.append(
+                    {
+                        "key": key,
+                        "label": label,
+                        "value": value,
+                        "at": run.created_at,
+                        "git_sha": run.git_sha[:12],
+                    }
+                )
+    for rows in evals.values():
+        order = [f"{k}.{m}" for k, m, _ in HEADLINE_METRICS]
+        rows.sort(key=lambda r: order.index(r["key"]))
+    return evals
+
+
 def build(get_session) -> APIRouter:  # type: ignore[no-untyped-def]
     SessionDep = Annotated[Session, Depends(get_session)]  # noqa: N806
 
@@ -126,28 +153,7 @@ def build(get_session) -> APIRouter:  # type: ignore[no-untyped-def]
             .order_by(LLMUsage.requests.desc())
         ).all()
 
-        # Each eval script stores its own kind of run ("hybrid" retrieval, "answer", ...):
-        # take the newest of each kind per split and pick out the headline numbers.
-        evals: dict[str, list[dict[str, Any]]] = {}
-        for run in s.scalars(select(EvalRun).order_by(EvalRun.created_at.desc()).limit(50)):
-            rows = evals.setdefault(run.split, [])
-            seen = {r["key"] for r in rows}
-            for kind, metric, label in HEADLINE_METRICS:
-                key = f"{kind}.{metric}"
-                value = (run.metrics.get(kind) or {}).get(metric)
-                if key not in seen and isinstance(value, int | float):
-                    rows.append(
-                        {
-                            "key": key,
-                            "label": label,
-                            "value": value,
-                            "at": run.created_at,
-                            "git_sha": run.git_sha[:12],
-                        }
-                    )
-        for rows in evals.values():
-            order = [f"{k}.{m}" for k, m, _ in HEADLINE_METRICS]
-            rows.sort(key=lambda r: order.index(r["key"]))
+        evals = headline_evals(s)
 
         return {
             "now": now,

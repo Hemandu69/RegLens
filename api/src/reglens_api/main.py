@@ -14,6 +14,7 @@ from reglens_api import (
     routes_orgs,
     routes_review,
     routes_share,
+    routes_stats,
     routes_subscribe,
     routes_tracker,
     routes_watch,
@@ -114,6 +115,7 @@ def get_factory() -> sessionmaker[Session]:
 SIGNED = [Depends(require_signed)]
 app.include_router(routes_documents.build(get_session), dependencies=SIGNED)
 app.include_router(routes_digest.build(get_session), dependencies=SIGNED)
+app.include_router(routes_stats.build(get_session), dependencies=SIGNED)
 app.include_router(routes_admin.build(get_session))
 app.include_router(routes_orgs.build(get_factory))
 app.include_router(routes_tracker.build(get_factory))
