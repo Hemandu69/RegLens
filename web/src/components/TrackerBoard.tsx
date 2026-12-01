@@ -299,6 +299,24 @@ function Row({
             </option>
           ))}
         </select>
+        <label className="flex items-center gap-1.5 text-sm text-ink-soft">
+          Due
+          <input
+            type="date"
+            value={item.due_date ?? ""}
+            disabled={pending}
+            onChange={(e) => {
+              const due = e.target.value || null;
+              save({ due_date: due }, { due_date: due });
+            }}
+            className="figures rounded-lg border border-rule bg-paper px-2 py-1 text-sm text-ink"
+          />
+        </label>
+        {item.recurrence && (
+          <span className="rounded-full border border-guilloche/40 px-2.5 py-0.5 text-xs text-guilloche" title="Read from the paragraph's own words">
+            Repeats {item.recurrence}
+          </span>
+        )}
         {pending && <span className="text-xs text-ink-faint">Saving…</span>}
       </div>
     </li>

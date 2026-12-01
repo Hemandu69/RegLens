@@ -45,6 +45,17 @@ function sign(caller: Caller, client?: string): string | null {
   return `${body}.${mac}`;
 }
 
+/** A GET whose body isn't JSON (a calendar file): returns the raw response. */
+export async function apiRaw(path: string, { caller = "anonymous" }: { caller?: Caller } = {}): Promise<Response> {
+  await connection();
+  const token = sign(caller);
+  try {
+    return await fetch(`${API_URL}${path}`, { headers: token ? { "x-reglens-user": token } : {}, cache: "no-store" });
+  } catch {
+    throw new ApiError(503, "The RegLens API isn't reachable. Is it running?");
+  }
+}
+
 /** A streamed call (Server-Sent Events): returns the raw response for the caller to pipe. */
 export async function apiStream(
   path: string,

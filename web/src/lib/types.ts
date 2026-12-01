@@ -145,6 +145,8 @@ export type TrackerItem = {
   owner_user_id: string | null;
   owner_name: string | null;
   notes: string | null;
+  due_date?: string | null;
+  recurrence?: string | null;
   updated_at: string | null;
 };
 export type Tracker = {
@@ -153,7 +155,7 @@ export type Tracker = {
   counts: Record<TrackerStatus, number>;
   items: TrackerItem[];
 };
-export type TrackerPatch = { status?: TrackerStatus; owner_user_id?: string | null; notes?: string };
+export type TrackerPatch = { status?: TrackerStatus; owner_user_id?: string | null; notes?: string; due_date?: string | null };
 
 export type ReviewSummary = {
   obligations: number;

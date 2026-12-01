@@ -20,6 +20,7 @@ from reglens_core.db.models import (
     Document,
     Obligation,
     Organisation,
+    OrgMembership,
     OrgObligation,
     Paragraph,
     User,
@@ -211,3 +212,41 @@ def test_permissions(world: World) -> None:
         )
         assert res.status_code == 404
     assert world.client.put(url, json={}, headers=headers(sub=world.alice)).status_code == 422
+
+
+def test_due_dates_feed_a_private_calendar(world: World) -> None:
+    from reglens_api.routes_calendar import _fold, build_ics, calendar_token
+
+    c, alice = world.client, headers(sub=world.alice)
+    base = f"/orgs/{world.pa_org}/obligations"
+    items = c.get(base, headers=alice).json()["items"]
+    yearly = next(i["obligation_id"] for i in items if "every ten years" in i["action"])
+    item = c.put(f"{base}/{yearly}", json={"due_date": "2027-01-15"}, headers=alice).json()
+    assert item["due_date"] == "2027-01-15" and item["recurrence"] == "every 10 years"
+    c.put(
+        f"{base}/{world.everyone}", json={"due_date": "2027-02-01", "status": "done"}, headers=alice
+    )
+
+    token = c.get(f"/orgs/{world.pa_org}/calendar-link", headers=alice).json()["token"]
+    ics = c.get(f"/calendar/{token}").text
+    assert ics.startswith("BEGIN:VCALENDAR\r\n") and ics.endswith("END:VCALENDAR\r\n")
+    assert ics.count("BEGIN:VEVENT") == 1  # the done one is left out
+    assert "DTSTART;VALUE=DATE:20270115" in ics and "RRULE:FREQ=YEARLY;INTERVAL=10" in ics
+    assert "Ask ops" not in ics  # notes never leave the tracker
+
+    assert c.get(f"/calendar/{token[:-1]}x").status_code == 404  # tampered
+    carol = c.get(f"/orgs/{world.pa_org}/calendar-link", headers=headers(sub=world.carol))
+    assert carol.status_code == 403  # not a member
+    with world.factory.begin() as s:
+        s.execute(
+            delete(OrgMembership).where(
+                OrgMembership.org_id == uuid.UUID(world.pa_org),
+                OrgMembership.user_id == uuid.UUID(world.alice),
+            )
+        )
+    assert c.get(f"/calendar/{token}").status_code == 404  # left the team: feed ends
+
+    long = build_ics("A, B; C", [])
+    assert "X-WR-CALNAME:A\, B\; C" in long
+    assert all(len(line.encode()) <= 75 for line in _fold("x" * 300).split("\r\n"))
+    assert calendar_token(uuid.uuid4(), uuid.uuid4()) != calendar_token(uuid.uuid4(), uuid.uuid4())

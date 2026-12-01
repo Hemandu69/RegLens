@@ -36,6 +36,7 @@ from reglens_core.db.models import (
 from reglens_core.db.session import org_session
 from reglens_core.db.vocab import TrackerStatus
 from reglens_core.obligations import applies_clause
+from reglens_core.recurrence import detect
 
 router = APIRouter()
 
@@ -59,6 +60,8 @@ class TrackerItem(BaseModel):
     owner_user_id: UUID | None
     owner_name: str | None
     notes: str | None
+    due_date: date | None = None  # the team's own date
+    recurrence: str | None = None  # "every 6 months", when the duty repeats
     updated_at: datetime | None
 
 
@@ -73,6 +76,7 @@ class TrackerUpdate(BaseModel):
     status: TrackerStatus | None = None
     owner_user_id: UUID | None = None  # send null explicitly to clear the owner
     notes: str | None = Field(default=None, max_length=4000)
+    due_date: date | None = None  # send null explicitly to clear it
 
 
 def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
@@ -121,6 +125,7 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                         OrgObligation.status,
                         OrgObligation.owner_user_id,
                         OrgObligation.notes,
+                        OrgObligation.due_date,
                         OrgObligation.updated_at,
                     )
                 ).all()
@@ -152,6 +157,10 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
                     owner_user_id=t.owner_user_id if t else None,
                     owner_name=names.get(t.owner_user_id) if t and t.owner_user_id else None,
                     notes=crypto.unseal(t.notes) if t else None,
+                    due_date=t.due_date if t else None,
+                    recurrence=(
+                        rec.label if (rec := detect(ob.action, ob.deadline_text)) else None
+                    ),
                     updated_at=t.updated_at if t else None,
                 )
             )
@@ -167,7 +176,7 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
     ) -> TrackerItem:
         sent = body.model_fields_set
         if not sent:
-            raise HTTPException(422, "send status, owner_user_id or notes")
+            raise HTTPException(422, "send status, owner_user_id, notes or due_date")
         with factory() as s:
             org = _org(s, viewer, org_id)
             visible = s.scalar(
@@ -188,6 +197,8 @@ def build(get_factory) -> APIRouter:  # type: ignore[no-untyped-def]
             values["status"] = body.status.value  # type: ignore[union-attr]
         if "owner_user_id" in sent:
             values["owner_user_id"] = body.owner_user_id
+        if "due_date" in sent:
+            values["due_date"] = body.due_date
         if "notes" in sent:
             values["notes"] = crypto.seal((body.notes or "").strip() or None)  # encrypted at rest
         with org_session(factory, org_id) as s:

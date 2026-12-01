@@ -6,8 +6,10 @@ import { Suspense } from "react";
 import { getSession } from "@/auth";
 import { Seal } from "@/components/Guilloche";
 import { TiedFile } from "@/components/Illustrations";
+import { CalendarLink } from "@/components/CalendarLink";
 import { TrackerBoard } from "@/components/TrackerBoard";
 import { api } from "@/lib/api";
+import { SITE_URL } from "@/lib/site";
 import { BUSINESS_TYPES, type Org, type Tracker } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Tracker" };
@@ -33,9 +35,10 @@ async function Board() {
   if (!session?.uid) redirect("/signin");
   if (!session.org) redirect("/org");
   const caller = { uid: session.uid, org: session.org };
-  const [tracker, org] = await Promise.all([
+  const [tracker, org, cal] = await Promise.all([
     api<Tracker>(`/orgs/${session.org}/obligations`, { caller }),
     api<Org>(`/orgs/${session.org}`, { caller }),
+    api<{ token: string }>(`/orgs/${session.org}/calendar-link`, { caller }).catch(() => null),
   ]);
   const types = tracker.business_types
     .map((t) => BUSINESS_TYPES.find((b) => b.value === t)?.label.toLowerCase() ?? t)
@@ -65,6 +68,7 @@ async function Board() {
           <a href="/tracker/export.csv" className="rounded-lg border border-ink/20 px-3.5 py-1.5 font-semibold hover:border-stamp hover:text-stamp">
             Download CSV
           </a>
+          {cal && <CalendarLink url={`${SITE_URL}/calendar/${cal.token}.ics`} />}
         </div>
       )}
       {tracker.items.length === 0 ? (

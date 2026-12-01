@@ -507,6 +507,8 @@ class OrgObligation(Base):
         Text, nullable=False, server_default=TrackerStatus.TODO.value
     )
     notes: Mapped[str | None] = mapped_column(Text)  # never sent to an LLM
+    # The team's own date for it (RBI rarely gives one); repeats if the duty recurs.
+    due_date: Mapped[date | None] = mapped_column(Date)
     updated_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
