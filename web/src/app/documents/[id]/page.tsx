@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { currentCaller } from "@/auth";
 import { FollowButton } from "@/components/FollowButton";
+import { Redline } from "@/components/Redline";
 import { Seal } from "@/components/Guilloche";
 import { ScrollToTarget } from "@/components/ScrollToTarget";
 import { api, ApiError } from "@/lib/api";
@@ -249,7 +250,8 @@ function VersionHistory({
       <div className="mt-2">{follow}</div>
       <p className="mt-1 text-[0.8rem] text-ink-faint">Followers get an email when a reviewed change to it is approved.</p>
       <ol className="mt-4 border-l-2 border-rule">
-        {history.versions.map((v) => {
+        {history.versions.map((v, i) => {
+          const previous = i > 0 ? history.versions[i - 1] : null;
           const inForceNow = v.effective_from <= asOf && (!v.effective_to || v.effective_to > asOf);
           return (
             <li key={v.id} className="relative pb-5 pl-5">
@@ -261,6 +263,7 @@ function VersionHistory({
                 {inForce(v.effective_from, v.effective_to)}
               </p>
               <p className="reading mt-1 line-clamp-5 text-[0.92rem] leading-relaxed">{v.text}</p>
+              {previous && previous.text !== v.text && <Redline before={previous.text} after={v.text} />}
               {!inForceNow && (
                 <Link
                   href={`/documents/${documentId}?as_of=${v.effective_from}&para=${v.id}`}
