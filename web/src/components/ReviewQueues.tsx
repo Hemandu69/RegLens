@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   confirmDocument,
@@ -44,6 +44,21 @@ function Feedback({ text, error }: { text: string | null; error: boolean }) {
 
 /* ----------------------------------------------------------------------- obligations */
 
+/** The shortcuts, shown above the queue. */
+export function KeyboardHelp() {
+  const keys: [string, string][] = [["j / k", "next / previous"], ["a", "approve"], ["x", "select"], ["r", "reason to reject"]];
+  return (
+    <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-faint">
+      <span>Keyboard:</span>
+      {keys.map(([k, what]) => (
+        <span key={k}>
+          <kbd className="rounded border border-ink/20 bg-sheet px-1.5 py-0.5 font-sans text-[0.7rem] text-ink">{k}</kbd> {what}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
   const [selected, setSelected] = useState<number[]>([]);
   const [done, setDone] = useState<Record<number, string>>({});
@@ -51,6 +66,35 @@ export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const open = items.filter((i) => !done[i.id]);
+  const listRef = useRef<HTMLOListElement>(null);
+  const [focus, setFocus] = useState(0);
+
+  // Keyboard review: j / k move between cards, a approves, x selects, r jumps to the reason.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable]")) return;
+      const cards = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])];
+      if (!cards.length) return;
+      const at = Math.min(focus, cards.length - 1);
+      const go = (i: number) => {
+        const next = Math.max(0, Math.min(cards.length - 1, i));
+        setFocus(next);
+        cards[next].focus();
+        cards[next].scrollIntoView({ block: "nearest", behavior: "smooth" });
+      };
+      const card = cards[at];
+      if (e.key === "j") go(at + 1);
+      else if (e.key === "k") go(at - 1);
+      else if (e.key === "a") card.querySelector<HTMLButtonElement>("[data-act=approve]")?.click();
+      else if (e.key === "x") card.querySelector<HTMLInputElement>("[data-act=select]")?.click();
+      else if (e.key === "r") card.querySelector<HTMLInputElement>("[data-act=reason]")?.focus();
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focus]);
 
   function bulk(decision: "approve" | "reject") {
     const ids = selected.filter((id) => !done[id]);
@@ -90,7 +134,7 @@ export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
         </button>
         {message && <Feedback text={message.text} error={message.error} />}
       </div>
-      <ol className="space-y-4">
+      <ol ref={listRef} className="space-y-4">
         {items.map((o) => (
           <ObligationCard
             key={o.id}
@@ -154,10 +198,10 @@ function ObligationCard({
   }
 
   return (
-    <li className="grid gap-5 rounded-2xl border border-ink/10 bg-sheet p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <li data-card tabIndex={-1} className="grid gap-5 rounded-2xl border border-ink/10 bg-sheet p-5 outline-none focus:border-stamp focus:ring-2 focus:ring-stamp/30 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="flex items-center gap-3">
-          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)}
+          <input type="checkbox" data-act="select" checked={selected} onChange={(e) => onSelect(e.target.checked)}
             aria-label={`Select obligation from paragraph ${cleanNo(item.para_no)}`} className="accent-[var(--stamp)]" />
           <Link href={`/documents/${item.document_id}?para=${item.paragraph_id}`} target="_blank"
             className="figures font-sans text-sm font-bold text-stamp underline decoration-1 underline-offset-4">
@@ -193,11 +237,11 @@ function ObligationCard({
           <div className="mt-1"><TypePicker name="Applies to" value={types} onChange={setTypes} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" disabled={pending} onClick={() => decide("approve")}
+          <button type="button" data-act="approve" disabled={pending} onClick={() => decide("approve")}
             className="rounded-lg bg-stamp px-4 py-2 text-sm font-semibold text-white hover:bg-stamp-deep disabled:opacity-40">
             {changed ? "Save and approve" : "Approve"}
           </button>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, for rejecting"
+          <input data-act="reason" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, for rejecting"
             aria-label="Reason for rejecting" className="min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2 text-sm" />
           <button type="button" disabled={pending || !note.trim()} onClick={() => decide("reject")}
             className="rounded-lg border border-redtape/50 px-4 py-2 text-sm font-semibold text-redtape disabled:opacity-40">

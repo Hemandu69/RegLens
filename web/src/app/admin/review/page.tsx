@@ -5,9 +5,10 @@ import { Suspense } from "react";
 
 import { getSession } from "@/auth";
 import { Seal } from "@/components/Guilloche";
-import { AmendmentQueue, DocumentQueue, ObligationQueue } from "@/components/ReviewQueues";
+import { ChapterActions, ProgressPanel } from "@/components/ReviewProgress";
+import { AmendmentQueue, DocumentQueue, KeyboardHelp, ObligationQueue } from "@/components/ReviewQueues";
 import { api, ApiError, type Caller } from "@/lib/api";
-import type { ReviewAmendment, ReviewDocument, ReviewObligations, ReviewSummary } from "@/lib/types";
+import type { ReviewAmendment, ReviewDocument, ReviewObligations, ReviewProgress, ReviewSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Review" };
 
@@ -45,6 +46,7 @@ async function Queue({ searchParams }: Pick<PageProps<"/admin/review">, "searchP
   const tab = sp.tab === "amendments" || sp.tab === "documents" ? sp.tab : "obligations";
   const doc = typeof sp.doc === "string" && /^\d+$/.test(sp.doc) ? sp.doc : "";
   const offset = typeof sp.offset === "string" && /^\d+$/.test(sp.offset) ? Number(sp.offset) : 0;
+  const chapter = doc && typeof sp.chapter === "string" ? sp.chapter.slice(0, 300) : null;
 
   let summary: ReviewSummary;
   try {
@@ -85,7 +87,7 @@ async function Queue({ searchParams }: Pick<PageProps<"/admin/review">, "searchP
       </nav>
 
       {tab === "obligations" && (
-        <ObligationTab caller={caller} summary={summary} doc={doc} offset={offset} />
+        <ObligationTab caller={caller} summary={summary} doc={doc} chapter={chapter} offset={offset} />
       )}
       {tab === "amendments" && (
         <AmendmentQueue items={await api<ReviewAmendment[]>("/admin/review/amendments", { caller })} />
@@ -101,46 +103,46 @@ async function ObligationTab({
   caller,
   summary,
   doc,
+  chapter,
   offset,
 }: {
   caller: Caller;
   summary: ReviewSummary;
   doc: string;
+  chapter: string | null;
   offset: number;
 }) {
-  const q = new URLSearchParams({ offset: String(offset), limit: String(PAGE) });
+  const size = chapter !== null ? 100 : PAGE; // a whole chapter on one page where possible
+  const q = new URLSearchParams({ offset: String(offset), limit: String(size) });
   if (doc) q.set("document_id", doc);
-  const page = await api<ReviewObligations>(`/admin/review/obligations?${q}`, { caller });
-  const link = (o: number, d = doc) => `/admin/review?tab=obligations${d ? `&doc=${d}` : ""}${o ? `&offset=${o}` : ""}`;
-
+  if (chapter !== null) q.set("chapter", chapter);
+  const [page, progress] = await Promise.all([
+    api<ReviewObligations>(`/admin/review/obligations?${q}`, { caller }),
+    api<ReviewProgress[]>("/admin/review/progress", { caller }),
+  ]);
+  const to = (d: string, c: string | null = null, o = 0) =>
+    `/admin/review?tab=obligations${d ? `&doc=${d}` : ""}${d && c !== null ? `&chapter=${encodeURIComponent(c)}` : ""}${o ? `&offset=${o}` : ""}`;
+  const link = (o: number) => to(doc, chapter, o);
   return (
     <section className="mt-6" aria-label="Obligations waiting for review">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-ink-soft">Document:</span>
-        <Link href={link(0, "")} aria-current={!doc ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 ${!doc ? "border-ink bg-ink text-paper" : "border-ink/15 hover:border-stamp"}`}>
-          All ({summary.obligations})
-        </Link>
-        {summary.obligations_by_document.map((d) => (
-          <Link key={d.document_id} href={link(0, String(d.document_id))}
-            aria-current={doc === String(d.document_id) ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 ${doc === String(d.document_id) ? "border-ink bg-ink text-paper" : "border-ink/15 hover:border-stamp"}`}>
-            {d.title.replace(/\s*\(\s*Updated.*$/i, "").slice(0, 48)} ({d.pending})
-          </Link>
-        ))}
-      </div>
+      <ProgressPanel docs={progress} doc={doc} chapter={chapter} />
+      <KeyboardHelp />
+      {doc && chapter !== null && page.total > 0 && (
+        <ChapterActions documentId={Number(doc)} chapter={chapter} count={page.total} />
+      )}
+      <p className="sr-only">{summary.obligations} obligations wait for review in total.</p>
       {page.total === 0 ? (
         <p className="py-12 text-ink-soft">Nothing waiting here. Every extracted obligation has been reviewed.</p>
       ) : (
         <>
-          <ObligationQueue key={`${doc}-${offset}`} items={page.items} />
+          <ObligationQueue key={`${doc}-${chapter}-${offset}`} items={page.items} />
           <nav aria-label="Pages" className="mt-6 flex items-center justify-between text-sm">
             <span className="figures text-ink-faint">
-              {offset + 1}-{Math.min(offset + PAGE, page.total)} of {page.total}
+              {offset + 1}-{Math.min(offset + size, page.total)} of {page.total}
             </span>
             <span className="flex gap-4">
-              {offset > 0 && <Link className="text-guilloche underline decoration-1 underline-offset-4" href={link(Math.max(0, offset - PAGE))}>Previous</Link>}
-              {offset + PAGE < page.total && <Link className="text-guilloche underline decoration-1 underline-offset-4" href={link(offset + PAGE)}>Next</Link>}
+              {offset > 0 && <Link className="text-guilloche underline decoration-1 underline-offset-4" href={link(Math.max(0, offset - size))}>Previous</Link>}
+              {offset + size < page.total && <Link className="text-guilloche underline decoration-1 underline-offset-4" href={link(offset + size)}>Next</Link>}
             </span>
           </nav>
         </>

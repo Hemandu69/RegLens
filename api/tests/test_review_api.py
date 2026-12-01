@@ -173,3 +173,38 @@ def test_confirm_document_applicability(
     }
     with session_factory() as s:
         assert s.get_one(Document, world.doc).applies_to_confirmed
+
+
+def test_progress_and_chapter_decisions_need_the_count_seen(world: World) -> None:
+    h = headers(world.admin)
+    mine = next(
+        d for d in world.client.get("/admin/review/progress", headers=h).json()
+        if d["document_id"] == world.doc
+    )  # fmt: skip
+    assert (mine["pending"], mine["approved"], mine["total"]) == (3, 0, 3)
+    assert mine["chapters"] == [{"chapter": "", "pending": 3}]
+    listed = world.client.get(
+        "/admin/review/obligations", params={"document_id": world.doc, "chapter": ""}, headers=h
+    ).json()
+    assert listed["total"] == 3
+
+    stale = {"document_id": world.doc, "chapter": "", "decision": "approve", "expected": 2}
+    res = world.client.post("/admin/review/obligations/chapter", json=stale, headers=h)
+    assert res.status_code == 409  # the reviewer saw 2, there are 3: nothing decided
+    reject = {**stale, "decision": "reject", "expected": 3}
+    assert (
+        world.client.post("/admin/review/obligations/chapter", json=reject, headers=h).status_code
+        == 422
+    )
+    ok = {**stale, "expected": 3}
+    assert world.client.post("/admin/review/obligations/chapter", json=ok, headers=h).json() == {
+        "done": 3
+    }
+    after = next(
+        d for d in world.client.get("/admin/review/progress", headers=h).json()
+        if d["document_id"] == world.doc
+    )  # fmt: skip
+    assert (after["pending"], after["approved"], after["chapters"]) == (0, 3, [])
+    assert (
+        world.client.get("/admin/review/progress", headers=headers(world.other)).status_code == 403
+    )

@@ -235,3 +235,14 @@ export type Watch = {
   last_changed: string | null;
   withdrawn_on: string | null;
 };
+
+/** GET /admin/review/progress: one direction's review progress. */
+export type ReviewProgress = {
+  document_id: number;
+  title: string;
+  approved: number;
+  rejected: number;
+  pending: number;
+  total: number;
+  chapters: { chapter: string; pending: number }[];
+};

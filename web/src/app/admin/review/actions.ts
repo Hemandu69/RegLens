@@ -57,3 +57,13 @@ export async function decideAmendment(
 export async function confirmDocument(id: number, appliesTo: string[]): Promise<Result> {
   return call(`/admin/review/documents/${id}`, { applies_to: appliesTo });
 }
+
+export async function decideChapter(
+  documentId: number,
+  chapter: string,
+  decision: "approve" | "reject",
+  expected: number,
+  note?: string,
+): Promise<Result> {
+  return call("/admin/review/obligations/chapter", { document_id: documentId, chapter, decision, expected, note: note || null });
+}

@@ -22,7 +22,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import Viewer, require_viewer
@@ -64,6 +64,26 @@ class BulkDecision(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class ChapterDecision(BaseModel):
+    """Decide every pending obligation in one chapter of one direction. `expected` is the
+    count the reviewer saw: if the queue changed since, nothing is decided."""
+
+    document_id: int
+    chapter: str = Field(max_length=300)  # "" = paragraphs outside any chapter
+    decision: Literal["approve", "reject"]
+    expected: int = Field(ge=1, le=2000)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+def _chapter():  # type: ignore[no-untyped-def]
+    """The top heading of a paragraph ("Chapter III: Digital Lending"), "" when none."""
+    # Constants written inline (not bound) so SELECT and GROUP BY are the same expression.
+    return func.coalesce(
+        func.split_part(Paragraph.heading_path, literal_column("' > '"), literal_column("1")),
+        literal_column("''"),
+    )
+
+
 class AmendmentEdit(BaseModel):
     new_text: str | None = None
     target_para_no: str | None = Field(default=None, max_length=60)
@@ -79,6 +99,23 @@ class AmendmentDecision(BaseModel):
 
 class Applicability(BaseModel):
     applies_to: list[BusinessType]
+
+
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+
+
+def _chapter_order(chapter: str) -> tuple[int, str]:
+    """Chapter II before Chapter X: order by the roman numeral when there is one."""
+    import re
+
+    m = re.match(r"(?:Chapter|Part)\s+([IVXLC]+)", chapter, re.I)
+    if not m:
+        return (10_000 if chapter else -1, chapter)
+    total, prev = 0, 0
+    for ch in reversed(m.group(1).upper()):
+        v = _ROMAN[ch]
+        total, prev = (total - v, prev) if v < prev else (total + v, v)
+    return (total, chapter)
 
 
 def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-def]
@@ -134,6 +171,7 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
         factory: Factory,
         status: Status = "pending_review",
         document_id: int | None = None,
+        chapter: str | None = None,
         offset: int = 0,
         limit: int = 30,
     ) -> dict[str, Any]:
@@ -147,6 +185,8 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
             )
             if document_id is not None:
                 q = q.where(Paragraph.document_id == document_id)
+            if chapter is not None:
+                q = q.where(_chapter() == chapter)
             total = s.scalar(select(func.count()).select_from(q.subquery()))
             rows = s.execute(
                 q.order_by(Paragraph.document_id, Paragraph.position, Obligation.id)
@@ -198,6 +238,71 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
                 done += 1
         except ob_review.ObligationReviewError as exc:
             raise HTTPException(422, f"stopped after {done}: {exc}") from exc
+        return {"done": done}
+
+    @router.get("/progress")
+    def progress(_: Admin, factory: Factory) -> list[dict[str, Any]]:
+        """Per direction in force: approved / rejected / pending, and what's left by chapter."""
+        with factory() as s:
+            rows = s.execute(
+                select(Document.id, Document.title, Obligation.status, _chapter(), func.count())
+                .join(Paragraph, Paragraph.document_id == Document.id)
+                .join(Obligation, Obligation.paragraph_id == Paragraph.id)
+                .where(document_in_force())
+                .group_by(Document.id, Document.title, Obligation.status, _chapter())
+            ).all()
+        docs: dict[int, dict[str, Any]] = {}
+        for doc_id, title, status, chapter, n in rows:
+            d = docs.setdefault(
+                doc_id,
+                {"document_id": doc_id, "title": title, "approved": 0, "rejected": 0,
+                 "pending": 0, "chapters": {}},
+            )  # fmt: skip
+            key = {"pending_review": "pending"}.get(status, status)
+            d[key] = d.get(key, 0) + n
+            if status == ReviewStatus.PENDING_REVIEW.value:
+                d["chapters"][chapter] = d["chapters"].get(chapter, 0) + n
+        out = []
+        for d in docs.values():
+            d["total"] = d["approved"] + d["rejected"] + d["pending"]
+            d["chapters"] = [{"chapter": c, "pending": n} for c, n in d["chapters"].items()]
+            d["chapters"].sort(key=lambda c: _chapter_order(c["chapter"]))
+            out.append(d)
+        return sorted(out, key=lambda d: (-d["pending"], d["title"]))
+
+    @router.post("/obligations/chapter")
+    def obligations_chapter(
+        body: ChapterDecision, reviewer: Admin, factory: Factory
+    ) -> dict[str, int]:
+        if body.decision == "reject" and not (body.note or "").strip():
+            raise HTTPException(422, "say why they're rejected")
+        with factory() as s:
+            ids = s.scalars(
+                select(Obligation.id)
+                .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+                .where(
+                    Paragraph.document_id == body.document_id,
+                    _chapter() == body.chapter,
+                    Obligation.status == ReviewStatus.PENDING_REVIEW.value,
+                )
+                .order_by(Paragraph.position, Obligation.id)
+            ).all()
+        if len(ids) != body.expected:
+            raise HTTPException(
+                409,
+                f"This chapter now has {len(ids)} waiting, not {body.expected}: "
+                "reload and check again.",
+            )
+        done = 0
+        try:
+            for oid in ids:
+                _decide(factory, oid, Decision(decision=body.decision, note=body.note), reviewer)
+                done += 1
+        except ob_review.ObligationReviewError as exc:
+            raise HTTPException(422, f"stopped after {done}: {exc}") from exc
+        log.info(
+            "chapter %s of document %s: %s %d", body.chapter, body.document_id, body.decision, done
+        )
         return {"done": done}
 
     @router.post("/obligations/{obligation_id}")
