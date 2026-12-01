@@ -6,7 +6,7 @@ import { Answer } from "@/components/Answer";
 import { Seal } from "@/components/Guilloche";
 import { LensMascot, TiedFile } from "@/components/Illustrations";
 import { todayIso } from "@/lib/format";
-import { BUSINESS_TYPES, type AskResult, type BusinessType } from "@/lib/types";
+import { BUSINESS_TYPES, type AskResult, type BusinessType, type Source } from "@/lib/types";
 
 // Suggested questions by topic. Choosing one also sets "Your business", so the answer is
 // filtered to the rules that bind that kind of entity.
@@ -53,9 +53,11 @@ const TOPICS: { id: string; label: string; business: BusinessType | ""; question
   },
 ];
 
+type Stage = "searching" | "drafting" | "checking";
+
 type State =
   | { kind: "idle" }
-  | { kind: "asking"; question: string }
+  | { kind: "asking"; question: string; stage: Stage; sources: Source[] }
   | { kind: "done"; result: AskResult }
   | { kind: "error"; message: string };
 
@@ -131,28 +133,64 @@ export function AskPanel() {
   async function ask(text: string, businessType: string = business) {
     const q = text.trim();
     if (q.length < 3) return;
-    setState({ kind: "asking", question: q });
+    setState({ kind: "asking", question: q, stage: "searching", sources: [] });
+    const payload = JSON.stringify({
+      question: q,
+      as_of: asOf && asOf !== today ? asOf : null,
+      business_type: businessType || null,
+    });
+    const finish = (result: AskResult) => {
+      setState({ kind: "done", result });
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    };
+    const fail = (message: string) => setState({ kind: "error", message });
     try {
-      const res = await fetch("/api/ask", {
+      const res = await fetch("/api/ask/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          question: q,
-          as_of: asOf && asOf !== today ? asOf : null,
-          business_type: businessType || null,
-        }),
+        body: payload,
       });
-      const data = await res.json();
       if (!res.ok) {
-        setState({ kind: "error", message: data.detail ?? "RegLens couldn't answer that." });
+        const data = await res.json().catch(() => ({}));
+        fail(data.detail ?? "RegLens couldn't answer that.");
         return;
       }
-      setState({ kind: "done", result: data as AskResult });
-      requestAnimationFrame(() =>
-        resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      );
+      if (!res.body) {
+        // No streaming here: ask the plain way.
+        const plain = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: payload });
+        const data = await plain.json();
+        if (plain.ok) finish(data as AskResult);
+        else fail(data.detail ?? "RegLens couldn't answer that.");
+        return;
+      }
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let cut: number;
+        while ((cut = buffer.indexOf("\n\n")) >= 0) {
+          const block = buffer.slice(0, cut);
+          buffer = buffer.slice(cut + 2);
+          const event = /^event: (.*)$/m.exec(block)?.[1];
+          const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? "{}");
+          if (event === "sources") {
+            setState((s) => (s.kind === "asking" ? { ...s, sources: data as Source[], stage: "drafting" } : s));
+          } else if (event === "drafting" || event === "checking") {
+            setState((s) => (s.kind === "asking" ? { ...s, stage: event } : s));
+          } else if (event === "answer") {
+            finish(data as AskResult);
+            return;
+          } else if (event === "error") {
+            fail(data.detail ?? "RegLens couldn't answer that.");
+            return;
+          }
+        }
+      }
+      fail("The answer was cut off. Try again.");
     } catch {
-      setState({ kind: "error", message: "RegLens isn't reachable right now. Try again in a minute." });
+      fail("RegLens isn't reachable right now. Try again in a minute.");
     }
   }
 
@@ -267,7 +305,7 @@ export function AskPanel() {
 
       <div ref={resultRef} className="relative mx-auto mt-14 max-w-6xl scroll-mt-6 px-5 sm:px-8" aria-live="polite">
         {state.kind === "idle" && <Waiting />}
-        {state.kind === "asking" && <Reading question={state.question} />}
+        {state.kind === "asking" && <Reading question={state.question} stage={state.stage} sources={state.sources} />}
         {state.kind === "error" && (
           <div role="alert" className="redtape-edge max-w-3xl rounded-r-xl bg-sheet px-5 py-4 text-ink">
             {state.message}
@@ -293,17 +331,58 @@ function Waiting() {
   );
 }
 
-function Reading({ question }: { question: string }) {
+const STAGES: [Stage, string, string][] = [
+  ["searching", "Finding the paragraphs in force", "Searching"],
+  ["drafting", "Writing an answer from them only", "Writing"],
+  ["checking", "Checking every citation and number", "Checking"],
+];
+
+function Reading({ question, stage, sources }: { question: string; stage: Stage; sources: Source[] }) {
+  const at = STAGES.findIndex(([s]) => s === stage);
   return (
-    <div className="flex items-center gap-5 py-6" role="status">
-      <div className="relative h-24 w-24 shrink-0">
-        <Seal size={96} className="turning absolute inset-0 text-guilloche/40" />
-        <LensMascot mood="reading" className="absolute inset-2" />
+    <div className="py-6" role="status">
+      <div className="flex items-center gap-5">
+        <div className="relative h-24 w-24 shrink-0">
+          <Seal size={96} className="turning absolute inset-0 text-guilloche/40" />
+          <LensMascot mood="reading" className="absolute inset-2" />
+        </div>
+        <div>
+          <p className="reading max-w-xl text-ink-soft">&ldquo;{question}&rdquo;</p>
+          <ol className="mt-3 space-y-1.5 font-sans text-sm">
+            {STAGES.map(([key, label], i) => (
+              <li key={key} className={`flex items-center gap-2 ${i > at ? "text-ink-faint" : "text-ink"}`}>
+                <span
+                  aria-hidden="true"
+                  className={`grid h-4 w-4 place-items-center rounded-full border text-[0.6rem] ${
+                    i < at ? "border-guilloche bg-guilloche text-white" : i === at ? "turning border-stamp border-t-transparent" : "border-ink/25"
+                  }`}
+                >
+                  {i < at ? "✓" : ""}
+                </span>
+                {label}
+                {key === "searching" && sources.length > 0 && <span className="text-ink-faint">: {sources.length} found</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
-      <div>
-        <p className="font-semibold text-ink">Reading the directions in force…</p>
-        <p className="reading mt-1 max-w-xl text-ink-soft">&ldquo;{question}&rdquo;</p>
-      </div>
+      {sources.length > 0 && (
+        <div className="mt-6 max-w-3xl">
+          <p className="text-sm font-semibold text-ink-soft">Paragraphs found so far</p>
+          <ul className="mt-2 divide-y divide-rule border-y border-rule">
+            {sources.slice(0, 5).map((s) => (
+              <li key={s.label} className="sources-in flex gap-3 py-2.5">
+                <span className="figures w-16 shrink-0 font-sans text-sm font-bold text-stamp">{s.para_no.replace(/#\d+$/, "")}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[0.8rem] text-ink-faint">{s.document_title.split(" (Updated")[0]}</span>
+                  <span className="reading line-clamp-2 text-[0.92rem] text-ink-soft">{s.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[0.8rem] text-ink-faint">The answer appears once every citation in it has been checked.</p>
+        </div>
+      )}
     </div>
   );
 }

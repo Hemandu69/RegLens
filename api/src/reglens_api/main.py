@@ -1,8 +1,14 @@
+import json
+import logging
+import queue
+import threading
 from datetime import date
 from functools import lru_cache
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -22,6 +28,7 @@ from reglens_api import (
 from reglens_api.auth import Viewer, membership_role, optional_viewer, rate_key, require_signed
 from reglens_api.ratelimit import ask_limiter
 from reglens_core.answering import LLMProvider, answer_question, make_provider
+from reglens_core.answering.answer import AnswerResult
 from reglens_core.answering.cache import DbAnswerCache
 from reglens_core.answering.chain import DbUsageStore, FallbackChain
 from reglens_core.answering.log import ensure_demo_org, log_answer
@@ -42,6 +49,7 @@ from reglens_core.retrieval import (
 DISCLAIMER = "RegLens is a research assistant, not legal advice."
 
 # The interactive docs map every endpoint: local development only (API_DOCS=true).
+log = logging.getLogger("reglens.api")
 _docs = settings.api_docs
 app = FastAPI(
     title="RegLens API",
@@ -276,19 +284,8 @@ def _source(i: int, h: Hit) -> Source:
     return Source(label=label(i), **{k: getattr(h, k) for k in Source.model_fields if k != "label"})
 
 
-@app.post("/ask", response_model=AskResponse, dependencies=[Depends(require_signed)])
-def ask(
-    body: AskRequest,
-    session: Annotated[Session, Depends(get_session)],
-    factory: Annotated[sessionmaker[Session], Depends(get_factory)],
-    embedder: Annotated[Embedder, Depends(get_embedder)],
-    reranker: Annotated[Reranker | None, Depends(get_reranker)],
-    provider: Annotated[LLMProvider | None, Depends(get_provider)],
-    cache: Annotated[DbAnswerCache | None, Depends(get_cache)],
-    viewer: Annotated[Viewer | None, Depends(optional_viewer)],
-    who: Annotated[tuple[str, bool], Depends(rate_key)],
-) -> AskResponse:
-    """Answer from the indexed paragraphs only, with a citation on every claim."""
+def _admit(who: tuple[str, bool]) -> None:
+    """The /ask rate limit: per visitor or person, and all anonymous visitors together."""
     key, signed_in = who
     per_hour = settings.ask_per_hour_signed_in if signed_in else settings.ask_per_hour_anonymous
     if not ask_limiter.allow(key, per_hour) or (
@@ -300,25 +297,32 @@ def ask(
             "That's a lot of questions in an hour. Try again later"
             + ("." if signed_in else ", or sign in for a higher limit."),
         )
+
+
+def _filters(body: AskRequest) -> Filters:
     when = body.as_of or date.today()
     if when > date.today():
         raise HTTPException(422, "as_of can't be in the future")
-    filters = Filters(
+    return Filters(
         as_of=when,
         topics=tuple(t.value for t in body.topics),
         business_type=body.business_type.value if body.business_type else None,
     )
-    result = answer_question(
-        session, body.question, provider, embedder, reranker, filters, cache=cache
-    )
-    # Signed in with an organisation: log there (membership checked); else the demo org.
+
+
+def _log_org(factory: sessionmaker[Session], viewer: Viewer | None) -> tuple[UUID, UUID | None]:
+    """Signed in with an organisation: log there (membership checked); else the demo org."""
     if viewer is not None and viewer.org_id is not None:
         with factory() as s:
             membership_role(s, viewer, viewer.org_id)
-        org_id, user_id = viewer.org_id, viewer.user_id
-    else:
-        org_id, user_id = ensure_demo_org(factory), viewer.user_id if viewer else None
-    answer_id = log_answer(factory, org_id, result, filters, user_id=user_id)
+        return viewer.org_id, viewer.user_id
+    return ensure_demo_org(factory), viewer.user_id if viewer else None
+
+
+def _respond(
+    result: AnswerResult, filters: Filters, factory: sessionmaker[Session], org: tuple
+) -> AskResponse:
+    answer_id = log_answer(factory, org[0], result, filters, user_id=org[1])
     return AskResponse(
         answer_id=answer_id,
         share_key=routes_share.share_key(answer_id) if answer_id else None,
@@ -335,4 +339,91 @@ def ask(
         model=result.model,
         data_notice=result.data_notice,
         timings_ms=result.timings_ms,
+    )
+
+
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(require_signed)])
+def ask(
+    body: AskRequest,
+    session: Annotated[Session, Depends(get_session)],
+    factory: Annotated[sessionmaker[Session], Depends(get_factory)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
+    provider: Annotated[LLMProvider | None, Depends(get_provider)],
+    cache: Annotated[DbAnswerCache | None, Depends(get_cache)],
+    viewer: Annotated[Viewer | None, Depends(optional_viewer)],
+    who: Annotated[tuple[str, bool], Depends(rate_key)],
+) -> AskResponse:
+    """Answer from the indexed paragraphs only, with a citation on every claim."""
+    _admit(who)
+    filters = _filters(body)
+    org = _log_org(factory, viewer)
+    result = answer_question(
+        session, body.question, provider, embedder, reranker, filters, cache=cache
+    )
+    return _respond(result, filters, factory, org)
+
+
+def _sse(event: str, data: object) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+@app.post("/ask/stream", dependencies=[Depends(require_signed)])
+def ask_stream(
+    body: AskRequest,
+    factory: Annotated[sessionmaker[Session], Depends(get_factory)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
+    provider: Annotated[LLMProvider | None, Depends(get_provider)],
+    cache: Annotated[DbAnswerCache | None, Depends(get_cache)],
+    viewer: Annotated[Viewer | None, Depends(optional_viewer)],
+    who: Annotated[tuple[str, bool], Depends(rate_key)],
+) -> StreamingResponse:
+    """/ask as Server-Sent Events: progress first, then the same checked answer.
+
+    Events: "sources" (the paragraphs found, as soon as search finishes), "drafting",
+    "checking", then "answer" (exactly what /ask returns) or "error". No answer text is
+    streamed before it has passed every citation check.
+    """
+    _admit(who)
+    filters = _filters(body)
+    org = _log_org(factory, viewer)
+    events: queue.Queue[tuple[str, object]] = queue.Queue()
+
+    def on_stage(name: str, result: AnswerResult) -> None:
+        if name == "sources":
+            events.put(
+                ("sources", [_source(i, h).model_dump() for i, h in enumerate(result.sources)])
+            )
+        else:
+            events.put((name, {}))
+
+    def work() -> None:
+        try:
+            with factory() as s:  # its own session: this runs in a worker thread
+                result = answer_question(
+                    s, body.question, provider, embedder, reranker, filters, cache=cache,
+                    on_stage=on_stage,
+                )  # fmt: skip
+            events.put(("answer", _respond(result, filters, factory, org).model_dump()))
+        except Exception as exc:  # noqa: BLE001 - reported to the client, never swallowed silently
+            log.warning("streamed answer failed: %s", exc.__class__.__name__)
+            events.put(("error", {"detail": "Something went wrong on our side. Try again."}))
+
+    def stream():  # type: ignore[no-untyped-def]
+        threading.Thread(target=work, daemon=True).start()
+        while True:
+            try:
+                name, data = events.get(timeout=120)
+            except queue.Empty:
+                yield _sse("error", {"detail": "The answer took too long. Try again."})
+                return
+            yield _sse(name, data)
+            if name in ("answer", "error"):
+                return
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

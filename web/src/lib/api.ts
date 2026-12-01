@@ -45,6 +45,22 @@ function sign(caller: Caller, client?: string): string | null {
   return `${body}.${mac}`;
 }
 
+/** A streamed call (Server-Sent Events): returns the raw response for the caller to pipe. */
+export async function apiStream(
+  path: string,
+  { body, caller = "anonymous", client }: { body?: unknown; caller?: Caller; client?: string } = {},
+): Promise<Response> {
+  await connection();
+  const headers: Record<string, string> = { accept: "text/event-stream", "content-type": "application/json" };
+  const token = sign(caller, client);
+  if (token) headers["x-reglens-user"] = token;
+  try {
+    return await fetch(`${API_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body ?? {}), cache: "no-store" });
+  } catch {
+    throw new ApiError(503, "The RegLens API isn't reachable. Is it running?");
+  }
+}
+
 export async function api<T>(
   path: string,
   {

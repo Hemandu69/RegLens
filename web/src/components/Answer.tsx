@@ -43,7 +43,7 @@ export function Answer({ result }: { result: AskResult }) {
         {result.status === "answered" ? (
           <div className="reading mt-5 space-y-4 text-ink">
             {result.claims.map((claim, i) => (
-              <p key={i}>
+              <p key={i} className="claim-in" style={{ "--i": i } as React.CSSProperties}>
                 {claim.text}{" "}
                 {claim.sources.map((label) => {
                   const s = byLabel.get(label);

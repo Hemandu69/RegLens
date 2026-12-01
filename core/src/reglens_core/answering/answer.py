@@ -111,7 +111,19 @@ def answer_question(
     min_similarity: float | None = None,
     min_rerank_score: float | None = None,
     cache=None,  # type: ignore[no-untyped-def]  # DbAnswerCache / MemoryAnswerCache
+    on_stage=None,  # type: ignore[no-untyped-def]  # (stage, AnswerResult) -> None, for streaming
 ) -> AnswerResult:
+    """Retrieve, draft with the LLM, check every citation; abstain when not covered.
+
+    `on_stage` (optional) hears progress for a streaming UI: "sources" once the paragraphs
+    are found, "drafting" before the LLM is asked, "checking" before its reply is validated.
+    Nothing it receives is an unchecked answer: claims only exist on the final result.
+    """
+
+    def stage(name: str) -> None:
+        if on_stage is not None:
+            on_stage(name, result)
+
     f = filters or Filters()
     found = retrieve(s, question, embedder, reranker, f, top_k or settings.answer_top_k)
     top_rerank = max((h.rerank_score for h in found.hits if h.rerank_score is not None),
@@ -155,6 +167,7 @@ def answer_question(
         [h.chunk_id for h in found.hits],
         PROMPT_VERSION,
     )
+    stage("sources")
     if cache is not None and (hit := cache.get(key)) is not None:
         return _from_cache(result, hit, f)
 
@@ -172,6 +185,7 @@ def answer_question(
     try:
         for attempt in range(2):
             prompt = user if attempt == 0 else f"{user}\n\n{retry_prompt(raw, problems)}"
+            stage("drafting")
             response = _complete(provider, prompt)
             result.llm_calls += 1
             result.prompt_tokens += response.prompt_tokens or 0
@@ -180,6 +194,7 @@ def answer_question(
             result.provider = response.provider or provider.name
             result.model = response.model
             result.data_notice = DATA_NOTICES.get(result.provider, provider.data_notice)
+            stage("checking")
             try:
                 candidate = parse(raw)
                 problems = check(candidate, sources)

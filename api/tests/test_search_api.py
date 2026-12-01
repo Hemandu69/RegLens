@@ -184,3 +184,27 @@ def test_api_docs_are_off_and_security_headers_are_set(client: TestClient) -> No
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["x-frame-options"] == "DENY"
     assert "default-src 'none'" in res.headers["content-security-policy"]
+
+
+def test_ask_stream_sends_sources_first_then_the_checked_answer(client: TestClient) -> None:
+    import json as _json
+
+    from reglens_api.main import get_provider
+
+    app.dependency_overrides[get_provider] = lambda: None  # sources only, no LLM
+    with client.stream("POST", "/ask/stream", json={"question": "identification records"}) as r:
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("text/event-stream")
+        raw = "".join(r.iter_text())
+    events = [
+        (block.split("\n")[0].removeprefix("event: "), _json.loads(block.split("\n")[1][6:]))
+        for block in raw.strip().split("\n\n")
+    ]
+    names = [name for name, _ in events]
+    assert names[-1] == "answer" and "error" not in names
+    final = events[-1][1]
+    assert final["claims"] == []  # nothing unchecked, and here nothing to check
+    if "sources" in names:  # found something: the paragraphs arrive before the answer
+        sources = dict(events)["sources"]
+        assert names.index("sources") < names.index("answer")
+        assert [s["paragraph_id"] for s in sources] == [s["paragraph_id"] for s in final["sources"]]
