@@ -1,0 +1,50 @@
+# Applies database migrations to production (Neon) whenever a push to main adds one, so the
+# schema is never behind the code Render deploys. Also runnable by hand (Actions > Migrate
+# database > Run workflow). Uses the DATABASE_URL secret the scheduled jobs already use.
+# Alembic only applies what's missing, so running it again is harmless.
+name: Migrate database
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/migrations/**"
+      - ".github/workflows/migrate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two migrations at once.
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Skip without a database secret
+        if: env.DATABASE_URL == ''
+        run: echo "::notice::No DATABASE_URL secret, so nothing was migrated."
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != ''
+        with:
+          enable-cache: true
+      - name: Install
+        if: env.DATABASE_URL != ''
+        run: uv sync --locked --no-dev --package reglens-core
+      - name: Before
+        if: env.DATABASE_URL != ''
+        run: uv run --no-sync alembic current
+      - name: Upgrade to head
+        if: env.DATABASE_URL != ''
+        run: uv run --no-sync alembic upgrade head
+      - name: After
+        if: env.DATABASE_URL != ''
+        run: uv run --no-sync alembic current
