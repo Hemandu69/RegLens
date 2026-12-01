@@ -57,6 +57,16 @@ async function Board() {
         Each one was checked by a reviewer against its paragraph. Notes stay inside your
         organisation and are never sent to an AI model.
       </p>
+      {tracker.items.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-3 text-sm">
+          <Link href="/tracker/report" className="rounded-lg border border-ink/20 px-3.5 py-1.5 font-semibold hover:border-stamp hover:text-stamp">
+            Report for auditors
+          </Link>
+          <a href="/tracker/export.csv" className="rounded-lg border border-ink/20 px-3.5 py-1.5 font-semibold hover:border-stamp hover:text-stamp">
+            Download CSV
+          </a>
+        </div>
+      )}
       {tracker.items.length === 0 ? (
         <div className="mt-12 flex flex-col items-start gap-6 sm:flex-row sm:items-center">
           <TiedFile className="h-36 w-56" />
