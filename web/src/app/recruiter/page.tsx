@@ -326,16 +326,25 @@ async function Quality() {
 }
 
 function Pipeline() {
+  // Short lines on purpose: SVG text doesn't wrap, and each box fits about 22 characters.
   const boxes = [
-    { x: 0, title: "rbi.org.in", lines: ["RSS feed + direction pages", "polite: robots.txt, 3 s apart"] },
-    { x: 200, title: "Ingest worker", lines: ["parse paragraphs + numbering", "link amendments → versions", "embed (ONNX, 512 MB)"] },
-    { x: 400, title: "PostgreSQL", lines: ["pgvector + full text", "paragraph versions by date", "row-level security per team"] },
-    { x: 600, title: "FastAPI", lines: ["hybrid search (RRF)", "free LLM fallback chain", "every claim validated"] },
-    { x: 800, title: "Next.js", lines: ["cited answers, tracker", "share pages, follow alerts", "signed calls, strict CSP"] },
+    { title: "rbi.org.in", lines: ["RSS + direction pages", "robots.txt, 3 s apart"] },
+    { title: "Ingest worker", lines: ["split at RBI numbering", "amendments → versions", "embeddings (ONNX)"] },
+    { title: "PostgreSQL", lines: ["pgvector + full text", "versions by date", "row-level security"] },
+    { title: "FastAPI", lines: ["hybrid search (RRF)", "free LLM fallback", "every claim checked"] },
+    { title: "Next.js", lines: ["cited answers, tracker", "share + follow alerts", "signed calls, CSP"] },
   ];
+  const W = 176;
+  const STEP = 200;
   return (
     <div className="mt-8 overflow-x-auto rounded-2xl border border-ink/10 bg-sheet p-5">
-      <svg viewBox="0 0 980 250" className="min-w-[46rem]" role="img" aria-labelledby="pipe-t">
+      <svg
+        viewBox="0 0 980 270"
+        className="min-w-[46rem]"
+        role="img"
+        aria-labelledby="pipe-t"
+        style={{ fontFamily: "var(--font-schibsted), system-ui, sans-serif" }}
+      >
         <title id="pipe-t">RBI website to ingest worker to PostgreSQL to FastAPI to Next.js, with GitHub Actions running the daily import and a human review step before changes are used.</title>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -343,28 +352,30 @@ function Pipeline() {
           </marker>
         </defs>
         {boxes.map((b, i) => (
-          <g key={b.title} transform={`translate(${b.x},20)`}>
-            <rect width="170" height="120" rx="12" fill="var(--paper)" stroke="var(--ink)" strokeOpacity="0.25" />
+          <g key={b.title} transform={`translate(${i * STEP},20)`}>
+            <rect width={W} height="120" rx="12" fill="var(--paper)" stroke="var(--ink)" strokeOpacity="0.25" />
             <text x="14" y="30" fontSize="15" fontWeight="800" fill="var(--ink)">{b.title}</text>
             {b.lines.map((l, j) => (
               <text key={l} x="14" y={56 + j * 20} fontSize="11.5" fill="var(--ink-soft)">{l}</text>
             ))}
             {i < boxes.length - 1 && (
-              <line x1="172" y1="60" x2="196" y2="60" stroke="var(--stamp)" strokeWidth="2" markerEnd="url(#arrow)" />
+              <line x1={W + 3} y1="60" x2={STEP - 4} y2="60" stroke="var(--stamp)" strokeWidth="2" markerEnd="url(#arrow)" />
             )}
           </g>
         ))}
-        <g transform="translate(200,175)">
-          <rect width="370" height="56" rx="10" fill="none" stroke="var(--guilloche)" strokeDasharray="5 5" />
-          <text x="14" y="24" fontSize="12.5" fontWeight="700" fill="var(--guilloche)">Human review queue</text>
-          <text x="14" y="43" fontSize="11.5" fill="var(--ink-soft)">amendments and obligations wait here; nothing unreviewed reaches users</text>
+        <line x1={STEP + W / 2} y1="140" x2={STEP + W / 2} y2="176" stroke="var(--guilloche)" strokeWidth="1.5" strokeDasharray="3 4" />
+        <g transform="translate(200,178)">
+          <rect width="376" height="72" rx="10" fill="none" stroke="var(--guilloche)" strokeDasharray="5 5" />
+          <text x="14" y="25" fontSize="12.5" fontWeight="700" fill="var(--guilloche)">Human review queue</text>
+          <text x="14" y="45" fontSize="11.5" fill="var(--ink-soft)">amendments and obligations wait here;</text>
+          <text x="14" y="61" fontSize="11.5" fill="var(--ink-soft)">nothing unreviewed reaches users</text>
         </g>
-        <g transform="translate(600,175)">
-          <rect width="370" height="56" rx="10" fill="none" stroke="var(--ink)" strokeOpacity="0.3" strokeDasharray="5 5" />
-          <text x="14" y="24" fontSize="12.5" fontWeight="700" fill="var(--ink)">GitHub Actions</text>
-          <text x="14" y="43" fontSize="11.5" fill="var(--ink-soft)">CI + retrieval gate · daily import · Monday digest</text>
+        <g transform="translate(600,178)">
+          <rect width="376" height="72" rx="10" fill="none" stroke="var(--ink)" strokeOpacity="0.3" strokeDasharray="5 5" />
+          <text x="14" y="25" fontSize="12.5" fontWeight="700" fill="var(--ink)">GitHub Actions</text>
+          <text x="14" y="45" fontSize="11.5" fill="var(--ink-soft)">CI and the retrieval quality gate</text>
+          <text x="14" y="61" fontSize="11.5" fill="var(--ink-soft)">daily import, Monday digest, keep-alive</text>
         </g>
-        <line x1="385" y1="140" x2="385" y2="172" stroke="var(--guilloche)" strokeWidth="1.5" strokeDasharray="3 4" />
       </svg>
     </div>
   );
