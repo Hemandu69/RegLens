@@ -250,3 +250,32 @@ def test_due_dates_feed_a_private_calendar(world: World) -> None:
     assert "X-WR-CALNAME:A\, B\; C" in long
     assert all(len(line.encode()) <= 75 for line in _fold("x" * 300).split("\r\n"))
     assert calendar_token(uuid.uuid4(), uuid.uuid4()) != calendar_token(uuid.uuid4(), uuid.uuid4())
+
+
+def test_overview_is_what_changed_for_this_person(world: World) -> None:
+    from datetime import timedelta
+
+    c, alice = world.client, headers(sub=world.alice)
+    base = f"/orgs/{world.pa_org}/obligations"
+    items = c.get(base, headers=alice).json()["items"]
+    soon = (date.today() + timedelta(days=5)).isoformat()
+    late = (date.today() - timedelta(days=2)).isoformat()
+    far = (date.today() + timedelta(days=90)).isoformat()
+    first, second, *_ = [i["obligation_id"] for i in items]
+    c.put(f"{base}/{first}", json={"due_date": soon, "owner_user_id": world.alice}, headers=alice)
+    c.put(f"{base}/{second}", json={"due_date": late}, headers=alice)
+    if len(items) > 2:
+        c.put(f"{base}/{items[2]['obligation_id']}", json={"due_date": far}, headers=alice)
+
+    view = c.get("/me/overview", headers=headers(sub=world.alice, org=world.pa_org)).json()
+    assert view["org"]["name"] == "Test PayCo"
+    due = view["due"]
+    assert [d["obligation_id"] for d in due] == [second, first]  # overdue first, far one left out
+    assert due[0]["overdue"] and not due[1]["overdue"] and due[1]["mine"]
+    assert view["total"] == len(items) and view["counts"]["todo"] == len(items)
+    assert view["counts"]["changed"] >= 1  # the obligation on paragraph 38's old wording
+    assert "notes" not in str(view)
+
+    no_org = c.get("/me/overview", headers=headers(sub=world.carol)).json()
+    assert no_org["org"] is None
+    assert c.get("/me/overview").status_code == 401

@@ -4,6 +4,7 @@ import { AskPanel } from "@/components/AskPanel";
 import { Rosette } from "@/components/Guilloche";
 import { ContactCard } from "@/components/ContactCard";
 import { DigestSignup } from "@/components/DigestSignup";
+import { ForYou } from "@/components/ForYou";
 import { HowItWorks, LiveRegister } from "@/components/HomeStory";
 
 export default function Home() {
@@ -34,6 +35,10 @@ export default function Home() {
       </section>
 
       <AskPanel />
+      {/* Signed in: what changed for this team. Visitors see nothing here. */}
+      <Suspense fallback={null}>
+        <ForYou />
+      </Suspense>
       <HowItWorks />
       <Suspense fallback={null}>
         <LiveRegister />
