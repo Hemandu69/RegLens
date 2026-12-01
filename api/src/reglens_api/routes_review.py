@@ -20,12 +20,13 @@ from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_api.auth import Viewer, require_viewer
+from reglens_api.notify import deliver, site
 from reglens_api.routes_admin import is_admin
 from reglens_core import obligations as ob_review
 from reglens_core.amendments import ReviewError
@@ -35,6 +36,7 @@ from reglens_core.amendments import reject as am_reject
 from reglens_core.db.in_force import document_in_force
 from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
 from reglens_core.db.vocab import BusinessType, ReviewStatus
+from reglens_core.watch import send_change_alerts
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/review")
@@ -256,7 +258,11 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
 
     @router.post("/amendments/{amendment_id}")
     def amendment_decide(
-        amendment_id: int, body: AmendmentDecision, reviewer: Admin, factory: Factory
+        amendment_id: int,
+        body: AmendmentDecision,
+        reviewer: Admin,
+        factory: Factory,
+        tasks: BackgroundTasks,
     ) -> dict[str, Any]:
         outcome = None
         try:
@@ -278,6 +284,8 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
             from reglens_ingest.embed import embed_pending
 
             indexed = embed_pending(factory, get_embedder()).chunks_embedded
+            # Followers of this paragraph hear about it now (once; the daily job catches up).
+            tasks.add_task(send_change_alerts, factory, deliver, site())
         with factory() as s:
             status = s.get_one(Amendment, amendment_id).status
         return {"status": status, "outcome": outcome, "chunks_indexed": indexed}

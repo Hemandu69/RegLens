@@ -269,6 +269,12 @@ async function OrgView({ searchParams }: Pick<PageProps<"/org">, "searchParams">
               </button>
             </form>
             <JoinForm compact code={code} />
+            <p>
+              <a href="/following" className="text-sm font-semibold text-guilloche underline decoration-1 underline-offset-4">
+                Paragraphs you follow
+              </a>
+              <span className="block text-sm text-ink-faint">Email alerts when a reviewed change to them is approved.</span>
+            </p>
             {me.is_admin && (
               <p>
                 <a href="/admin" className="text-sm font-semibold text-stamp underline decoration-1 underline-offset-4">

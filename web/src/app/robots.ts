@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       // Private or per-person pages: nothing for a search engine there.
-      disallow: ["/api/", "/org", "/tracker", "/history", "/admin", "/signin", "/digest/subscribe"],
+      disallow: ["/api/", "/org", "/tracker", "/history", "/admin", "/signin", "/digest/subscribe", "/following"],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

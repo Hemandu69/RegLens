@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { currentCaller } from "@/auth";
+import { FollowButton } from "@/components/FollowButton";
 import { Seal } from "@/components/Guilloche";
 import { ScrollToTarget } from "@/components/ScrollToTarget";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, inForce, shortTitle, todayIso } from "@/lib/format";
-import type { DocumentOut, History, Paragraph } from "@/lib/types";
+import type { DocumentOut, History, Paragraph, Watch } from "@/lib/types";
 
 export default function DocumentPage({ params, searchParams }: PageProps<"/documents/[id]">) {
   return (
@@ -53,6 +55,11 @@ async function DocumentView({
     doc = await api<DocumentOut>(`/documents/${encodeURIComponent(id)}?as_of=${asOf}`);
   }
   const history = target ? await api<History>(`/paragraphs/${target}/history`).catch(() => null) : null;
+  const caller = await currentCaller();
+  const watches = caller
+    ? await api<Watch[]>(`/me/watches?document_id=${encodeURIComponent(id)}`, { caller }).catch(() => [])
+    : [];
+  const followed = new Map(watches.map((w) => [w.para_no, w.id]));
   const d = doc.document;
   const targetPara = doc.paragraphs.find((p) => p.id === target);
 
@@ -104,14 +111,17 @@ async function DocumentView({
             Show
           </button>
         </form>
+        <div className="ml-auto flex flex-wrap items-center gap-4">
+          <FollowButton documentId={d.id} paraNo="" watchId={followed.get("") ?? null} signedIn={Boolean(caller)} label="this direction" />
         <a
           href={d.url}
           target="_blank"
           rel="noreferrer"
-          className="ml-auto text-sm font-medium text-guilloche underline decoration-1 underline-offset-4"
+          className="text-sm font-medium text-guilloche underline decoration-1 underline-offset-4"
         >
           Official page on rbi.org.in
         </a>
+        </div>
       </div>
 
       <div className="mt-8 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -122,9 +132,25 @@ async function DocumentView({
               history is on the right.
             </p>
           )}
-          <Paragraphs paragraphs={doc.paragraphs} target={target} />
+          <Paragraphs paragraphs={doc.paragraphs} target={target} documentId={d.id} asOf={doc.as_of} />
         </article>
-        {history && <VersionHistory history={history} asOf={doc.as_of} documentId={d.id} />}
+        {history && (
+          <VersionHistory
+            history={history}
+            asOf={doc.as_of}
+            documentId={d.id}
+            follow={
+              <FollowButton
+                documentId={d.id}
+                paraNo={history.para_no}
+                watchId={followed.get(history.para_no) ?? null}
+                signedIn={Boolean(caller)}
+                label={`¶ ${history.para_no}`}
+                compact
+              />
+            }
+          />
+        )}
       </div>
       {targetPara && <ScrollToTarget id={`p-${targetPara.id}`} />}
     </div>
@@ -135,7 +161,17 @@ function chapterOf(p: Paragraph): string | null {
   return p.heading_path?.split(" > ")[0] ?? null;
 }
 
-function Paragraphs({ paragraphs, target }: { paragraphs: Paragraph[]; target: number | null }) {
+function Paragraphs({
+  paragraphs,
+  target,
+  documentId,
+  asOf,
+}: {
+  paragraphs: Paragraph[];
+  target: number | null;
+  documentId: number;
+  asOf: string;
+}) {
   return (
     <div className="reading">
       {paragraphs.map((p, i) => {
@@ -154,9 +190,14 @@ function Paragraphs({ paragraphs, target }: { paragraphs: Paragraph[]; target: n
               aria-current={isTarget ? "true" : undefined}
               className={`grid scroll-mt-24 grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 rounded-lg py-2.5 max-sm:grid-cols-1 max-sm:gap-y-0.5 ${isTarget ? "highlighted -mx-3 px-3" : ""}`}
             >
-              <span className={`figures pt-0.5 text-right font-sans text-sm font-bold max-sm:text-left ${isTarget ? "text-stamp" : "text-ink-faint"}`}>
+              <Link
+                href={`/documents/${documentId}?para=${p.id}&as_of=${asOf}`}
+                scroll={false}
+                title="See how this paragraph changed, and follow it"
+                className={`figures pt-0.5 text-right font-sans text-sm font-bold hover:text-stamp hover:underline max-sm:text-left ${isTarget ? "text-stamp" : "text-ink-faint"}`}
+              >
                 {p.para_no.replace(/#\d+$/, "")}
-              </span>
+              </Link>
               <div className="min-w-0">
                 {p.is_table && p.table_data ? (
                   <div className="overflow-x-auto">
@@ -189,12 +230,24 @@ function Paragraphs({ paragraphs, target }: { paragraphs: Paragraph[]; target: n
   );
 }
 
-function VersionHistory({ history, asOf, documentId }: { history: History; asOf: string; documentId: number }) {
+function VersionHistory({
+  history,
+  asOf,
+  documentId,
+  follow,
+}: {
+  history: History;
+  asOf: string;
+  documentId: number;
+  follow: React.ReactNode;
+}) {
   return (
     <aside className="lg:sticky lg:top-6" aria-label={`History of paragraph ${history.para_no}`}>
       <h2 className="text-lg font-bold">
         Paragraph <span className="figures">{history.para_no}</span> over time
       </h2>
+      <div className="mt-2">{follow}</div>
+      <p className="mt-1 text-[0.8rem] text-ink-faint">Followers get an email when a reviewed change to it is approved.</p>
       <ol className="mt-4 border-l-2 border-rule">
         {history.versions.map((v) => {
           const inForceNow = v.effective_from <= asOf && (!v.effective_to || v.effective_to > asOf);

@@ -43,6 +43,24 @@ def _provider():  # type: ignore[no-untyped-def]
     return make_provider()
 
 
+def _change_alerts(factory: sessionmaker[Session]) -> dict[str, int]:
+    """Email followers about approved changes the API didn't get to (catch-up)."""
+    from reglens_core.mailer import MailError, Message, make_mailer
+    from reglens_core.watch import send_change_alerts
+
+    mailer = make_mailer()
+
+    def send(m: Message) -> bool:
+        try:
+            mailer.send(m)
+            return True
+        except MailError as exc:
+            log.warning("change alert not sent: %s", exc)
+            return False
+
+    return send_change_alerts(factory, send, settings.site_url.rstrip("/"))
+
+
 def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
     from reglens_core.retrieval import default_embedder
     from reglens_ingest.amendments.pipeline import circular_links, footnote_links
@@ -78,6 +96,7 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
                 out["amendment_links"] += footnote_links(factory, doc_id).new
             else:
                 out["amendment_links"] += circular_links(factory, doc_id, client, provider).new
+    out["change_alerts"] = _change_alerts(factory)
     if out["parsed"]:
         out["embedded"] = embed_pending(factory, default_embedder()).chunks_embedded
         out["obligations_queued"] = extract(factory, out["parsed"], provider).queued

@@ -191,6 +191,29 @@ class DigestSubscriber(Base):
     )
 
 
+class Watch(Base):
+    """A person follows a direction ("" para_no) or one paragraph of it, and is emailed when
+    a reviewed change to it is approved. Following "42" covers 42(1), 42(1)(a) and so on.
+    Personal, not organisation data: every query filters by the user."""
+
+    __tablename__ = "watches"
+
+    id: Mapped[int] = _pk()
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    para_no: Mapped[str] = mapped_column(Text, nullable=False, server_default=sa_text("''"))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "document_id", "para_no"),
+        Index(None, "document_id"),
+    )
+
+
 class SharedAnswer(Base):
     """A public snapshot of one answer, made when the person who asked pressed Share.
 
@@ -367,6 +390,8 @@ class Amendment(Base):
     reviewed_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_note: Mapped[str | None] = mapped_column(Text)
+    # When followers of the changed paragraph were emailed (approved changes only, once).
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Same detection twice (re-runs) => same fingerprint => no duplicate in the queue.
     fingerprint: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     created_at: Mapped[datetime] = _created_at()

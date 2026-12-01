@@ -357,3 +357,65 @@ def digest_confirm(to: str, business_types: list[str], link: str, site: str) -> 
         ],
         kicker="Weekly digest",
     )
+
+
+# --- followed paragraphs --------------------------------------------------------------------
+
+
+def change_alert(to: str, changes: list, site: str) -> Message:  # list[watch.Change]
+    """One email per person, listing every approved change to what they follow."""
+    blocks, lines = [], []
+    for c in changes:
+        title = c.document_title.split(" (Updated")[0]
+        when = c.effective_from.strftime("%d %b %Y") if c.effective_from else "date not stated"
+        link = f"{site}/documents/{c.document_id}" + (
+            f"?para={c.paragraph_id}" if c.paragraph_id else ""
+        )
+        old = (
+            f'<div style="margin:8px 0 0;padding:10px 12px;background:#fbeeee;border-left:3px solid {RED};'
+            f'font:14px/1.55 {SERIF};color:{SOFT};text-decoration:line-through">{escape(c.old_text[:900])}</div>'
+            if c.old_text
+            else ""
+        )
+        new = (
+            f'<div style="margin:6px 0 0;padding:10px 12px;background:#eef6f1;border-left:3px solid {TEAL};'
+            f'font:15px/1.6 {SERIF};color:{INK}">{escape(c.new_text[:1200])}</div>'
+            if c.new_text
+            else f'<p style="margin:6px 0 0;font:14px {SANS};color:{RED}">This paragraph was deleted.</p>'
+        )
+        blocks.append(
+            f'<div style="margin:0 0 22px;padding:0 0 18px;border-bottom:1px dashed {RULE}">'
+            f'<p style="margin:0;font:700 15px/1.4 {SANS};color:{INK}">{escape(title)}, '
+            f'<span style="color:{STAMP}">&para;&thinsp;{escape(c.para_no)}</span></p>'
+            f'<p style="margin:2px 0 0;font:12px {SANS};color:{FAINT}">{escape(c.action.capitalize())}, '
+            f"in force from {escape(when)}</p>{old}{new}"
+            f'<p style="margin:10px 0 0;font:13px {SANS}"><a href="{escape(link)}" '
+            f'style="color:{TEAL}">Read it in the document</a></p></div>'
+        )
+        lines.append(
+            f"{title}, paragraph {c.para_no} ({c.action}, in force from {when})\n"
+            + (f"Was: {c.old_text[:600]}\n" if c.old_text else "")
+            + (f"Now: {c.new_text[:900]}\n" if c.new_text else "Now: deleted\n")
+            + link
+        )
+    n = len(changes)
+    heading = "A paragraph you follow changed" if n == 1 else f"{n} paragraphs you follow changed"
+    msg = _message(
+        to,
+        f"RegLens: {heading.lower()}",
+        heading,
+        [
+            _p(
+                "A reviewer has checked this change against RBI's text and approved it. "
+                "RegLens now uses the new wording for questions from its date on.",
+                soft=True,
+            ),
+            *blocks,
+        ],
+        (f"{site}/following", "See everything you follow"),
+        "You're getting this because you follow these paragraphs on RegLens. Unfollow them on "
+        "the Following page.",
+        [heading + ".", *lines],
+        kicker="Change alert",
+    )
+    return msg

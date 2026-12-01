@@ -222,3 +222,16 @@ export type SharedAnswer = {
   answered_at: string;
   created_at: string;
 };
+
+/** Something the signed-in person follows (GET /me/watches). para_no "" = a whole document. */
+export type Watch = {
+  id: number;
+  document_id: number;
+  document_title: string;
+  ref_no: string | null;
+  para_no: string;
+  paragraph_id: number | null;
+  text: string | null;
+  last_changed: string | null;
+  withdrawn_on: string | null;
+};

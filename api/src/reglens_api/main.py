@@ -16,6 +16,7 @@ from reglens_api import (
     routes_share,
     routes_subscribe,
     routes_tracker,
+    routes_watch,
 )
 from reglens_api.auth import Viewer, membership_role, optional_viewer, rate_key, require_signed
 from reglens_api.ratelimit import ask_limiter
@@ -120,6 +121,7 @@ app.include_router(routes_review.build(get_factory, get_embedder))
 app.include_router(routes_contact.build(get_factory))
 app.include_router(routes_share.build(get_factory))
 app.include_router(routes_subscribe.build(get_factory))
+app.include_router(routes_watch.build(get_factory))
 
 
 class SearchHit(BaseModel):
