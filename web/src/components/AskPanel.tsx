@@ -42,6 +42,36 @@ const TOPICS: { id: string; label: string; business: BusinessType | ""; question
     ],
   },
   {
+    id: "conduct",
+    label: "Fair conduct",
+    business: "digital_lender",
+    questions: [
+      "What is a Key Fact Statement?",
+      "Within how many days must an NBFC answer a loan transfer request?",
+      "What recovery practices must an NBFC avoid?",
+    ],
+  },
+  {
+    id: "outsourcing",
+    label: "Outsourcing",
+    business: "",
+    questions: [
+      "Does outsourcing reduce an NBFC's responsibility for the activity?",
+      "What audit rights must an NBFC keep over a service provider?",
+      "Who files suspicious transaction reports for outsourced activities?",
+    ],
+  },
+  {
+    id: "fraud",
+    label: "Fraud risk",
+    business: "",
+    questions: [
+      "Must an NBFC disclose fraud amounts in its financial statements?",
+      "How often must the Board review the fraud risk management policy?",
+      "Which NBFCs need an early warning signals framework?",
+    ],
+  },
+  {
     id: "ppi",
     label: "Wallets (PPIs)",
     business: "ppi_issuer",
@@ -208,7 +238,8 @@ export function AskPanel() {
             Your question
           </label>
           <span id="question-hint" className="sr-only">
-            Ask about RBI KYC, digital lending, payment aggregator or prepaid instrument rules.
+            Ask about RBI rules on KYC, digital lending, payment aggregators, prepaid instruments,
+            fair conduct, outsourcing or fraud risk.
           </span>
           <textarea
             id="question"

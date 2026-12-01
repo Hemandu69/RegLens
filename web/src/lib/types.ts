@@ -1,5 +1,5 @@
 export type BusinessType = "bank" | "digital_lender" | "payment_aggregator" | "ppi_issuer";
-export type Topic = "kyc" | "digital_lending" | "payment_aggregators" | "ppi";
+export type Topic = "kyc" | "digital_lending" | "payment_aggregators" | "ppi" | "conduct" | "outsourcing" | "fraud";
 
 export const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
   { value: "bank", label: "Bank" },

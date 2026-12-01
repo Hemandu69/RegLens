@@ -15,6 +15,12 @@ TOPIC_PATTERNS: dict[Topic, re.Pattern[str]] = {
     ),
     Topic.PAYMENT_AGGREGATORS: re.compile(r"\bpayment (aggregators?|gateways?)\b", re.I),
     Topic.PPI: re.compile(r"\bprepaid payment instruments?\b|\bPPIs?\b"),
+    # Narrow on purpose: these words are common, and a topic makes the importer parse it.
+    Topic.CONDUCT: re.compile(
+        r"\bresponsible business conduct\b|\bfair practices? code\b|\bkey fact statement\b", re.I
+    ),
+    Topic.OUTSOURCING: re.compile(r"\bmanaging risks? in outsourcing\b", re.I),
+    Topic.FRAUD: re.compile(r"\bfraud risk management\b", re.I),
 }
 
 

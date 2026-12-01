@@ -13,7 +13,8 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-REF_NO = re.compile(r"RBI/(?:[A-Z]+/)*\d{4}-\d{2,4}/\d+")  # RBI/2026-27/88, RBI/DBR/2015-16/18
+# RBI/2026-27/88, RBI/DBR/2015-16/18, and mixed-case departments: RBI/DoS/2026-27/463
+REF_NO = re.compile(r"RBI/(?:[A-Za-z]+/)*\d{4}-\d{2,4}/\d+")
 LONG_DATE = re.compile(
     r"\b(January|February|March|April|May|June|July|August|September|October|November|"
     r"December)\s+(\d{1,2}),\s+(\d{4})\b"

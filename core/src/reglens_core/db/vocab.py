@@ -15,6 +15,9 @@ class Topic(StrEnum):
     DIGITAL_LENDING = "digital_lending"
     PAYMENT_AGGREGATORS = "payment_aggregators"
     PPI = "ppi"
+    CONDUCT = "conduct"  # responsible business conduct, fair practices, Key Fact Statements
+    OUTSOURCING = "outsourcing"
+    FRAUD = "fraud"  # fraud risk management
 
 
 class DocumentType(StrEnum):

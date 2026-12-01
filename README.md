@@ -21,6 +21,10 @@ overnight; during Indian working hours a scheduled ping keeps it awake).
   Directions, 2025, which replaced the Digital Lending Directions, 2025 when RBI withdrew
   them on 28 Nov 2025 (RBI/2025-26/100, Annex item 43; kept for earlier dates). The rest of
   both Credit Facilities directions is indexed too.
+- Fair conduct: NBFC Responsible Business Conduct Directions, 2025 (fair practices, Key
+  Fact Statements, recovery conduct).
+- Outsourcing: NBFC and Commercial Banks Managing Risks in Outsourcing Directions, 2025.
+- Fraud risk: NBFC and Commercial Banks Fraud Risk Management Directions, 2026.
 - Regulation of Payment Aggregators Directions, 2025 (updated to 11 Nov 2026)
 - Master Directions on Prepaid Payment Instruments, 2021 (updated to 30 Sep 2026)
 

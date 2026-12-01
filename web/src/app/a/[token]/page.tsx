@@ -80,8 +80,8 @@ async function SharedView({ params }: Pick<PageProps<"/a/[token]">, "params">) {
         <div>
           <h2 className="text-2xl font-extrabold tracking-[-0.02em]">Ask your own question</h2>
           <p className="mt-2 text-ink-soft">
-            RegLens answers from RBI&rsquo;s KYC, digital lending, payment aggregator and prepaid
-            instrument directions, and cites the paragraph behind every line.
+            RegLens answers from RBI&rsquo;s directions on KYC, digital lending, payments, fair
+            conduct, outsourcing and fraud risk, and cites the paragraph behind every line.
           </p>
           <Link href="/" className="mt-4 inline-block rounded-xl bg-stamp px-5 py-2.5 font-semibold text-white hover:bg-stamp-deep">
             Ask RegLens

@@ -34,6 +34,7 @@ class Correction:
     why: str
     withdrawn_on: date | None = None
     issued_on: date | None = None
+    ref_no: str | None = None  # when the page didn't yield it
     topics: tuple[str, ...] | None = None
     applies_to: tuple[str, ...] | None = None  # set means confirmed by a person (us, here)
     track: bool = False  # import the page if this database doesn't hold it yet
@@ -110,6 +111,51 @@ CORRECTIONS: list[Correction] = [
         applies_to=(B.BANK.value,),
         track=True,
     ),
+    # More of what fintech compliance teams ask about (Dec 2026): fair conduct and Key Fact
+    # Statements (which the digital lending chapters point to), outsourcing, and fraud.
+    *[
+        Correction(
+            MD + page, why, topics=(topic.value,), applies_to=(who.value,), track=True, ref_no=ref
+        )
+        for page, why, topic, who, ref in [
+            (
+                "12942",
+                "NBFC - Responsible Business Conduct Directions, 2025",
+                Topic.CONDUCT,
+                B.DIGITAL_LENDER,
+                None,
+            ),
+            (
+                "12941",
+                "NBFC - Managing Risks in Outsourcing Directions, 2025",
+                Topic.OUTSOURCING,
+                B.DIGITAL_LENDER,
+                None,
+            ),
+            (
+                "13139",
+                "Commercial Banks - Managing Risks in Outsourcing Directions, 2025",
+                Topic.OUTSOURCING,
+                B.BANK,
+                None,
+            ),
+            # RBI's mixed-case "RBI/DoS/..." references weren't read at import (since fixed).
+            (
+                "13590",
+                "NBFC - Fraud Risk Management Directions, 2026",
+                Topic.FRAUD,
+                B.DIGITAL_LENDER,
+                "RBI/DoS/2026-27/463",
+            ),
+            (
+                "13641",
+                "Commercial Banks - Fraud Risk Management Directions, 2026",
+                Topic.FRAUD,
+                B.BANK,
+                "RBI/DoS/2026-27/412",
+            ),
+        ]
+    ],  # fmt: skip
 ]
 
 
@@ -142,6 +188,9 @@ def apply_corrections(
             if c.issued_on and doc.issued_on != c.issued_on:
                 doc.issued_on = c.issued_on
                 changed.append(f"issued {c.issued_on}")
+            if c.ref_no and doc.ref_no != c.ref_no:
+                doc.ref_no = c.ref_no
+                changed.append(f"ref {c.ref_no}")
             if c.topics is not None and sorted(doc.topics) != sorted(c.topics):
                 doc.topics = list(c.topics)
                 changed.append(f"topics {list(c.topics)}")

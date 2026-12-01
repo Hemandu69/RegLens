@@ -15,6 +15,9 @@ const TOPIC: Record<string, string> = {
   digital_lending: "Digital lending",
   payment_aggregators: "Payment aggregators",
   ppi: "Prepaid instruments",
+  conduct: "Fair conduct",
+  outsourcing: "Outsourcing",
+  fraud: "Fraud risk",
 };
 
 export default function CoveragePage() {
@@ -25,8 +28,9 @@ export default function CoveragePage() {
       </h1>
       <p className="mt-4 max-w-[38rem] text-lg leading-relaxed text-ink-soft">
         RegLens only answers from the documents below. Anything outside them gets &ldquo;not
-        covered&rdquo;, never a guess. The first release covers KYC, digital lending, payment
-        aggregators and prepaid payment instruments.
+        covered&rdquo;, never a guess. It covers KYC, digital lending, payment aggregators,
+        prepaid payment instruments, fair conduct and Key Fact Statements, outsourcing, and fraud
+        risk management.
       </p>
       <Suspense
         fallback={
