@@ -23,6 +23,7 @@ from reglens_api import (
     routes_overview,
     routes_review,
     routes_share,
+    routes_slack,
     routes_stats,
     routes_subscribe,
     routes_tracker,
@@ -138,6 +139,9 @@ app.include_router(routes_watch.build(get_factory))
 app.include_router(routes_calendar.build(get_factory))
 app.include_router(routes_overview.build(get_factory))
 app.include_router(routes_gapcheck.build(get_factory, get_embedder))
+app.include_router(
+    routes_slack.build(get_factory, get_embedder, get_reranker, get_provider, get_cache)
+)
 
 
 class SearchHit(BaseModel):

@@ -92,6 +92,12 @@ Every pull request that touches search, answering, parsing or the eval files run
 gate ([eval/quality_gates.yaml](eval/quality_gates.yaml)): retrieval scores block the merge if
 they fall; answer scores are measured nightly and reported.
 
+## In Slack
+
+`/reglens <question>` gives the same cited answers in any Slack channel, visible only to
+the person who asked. Requests are signature-checked and replay-protected; setup takes five
+minutes with the app manifest: see [slack/README.md](slack/README.md).
+
 ## How an answer is made
 
 1. **Filter** to paragraphs in force on the chosen date, for the chosen business type.

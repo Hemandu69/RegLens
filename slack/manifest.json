@@ -1,0 +1,28 @@
+{
+  "display_information": {
+    "name": "RegLens",
+    "description": "What the RBI directions say, every line cited to its paragraph.",
+    "background_color": "#1e2a3a"
+  },
+  "features": {
+    "slash_commands": [
+      {
+        "command": "/reglens",
+        "url": "https://YOUR-API.onrender.com/slack/command",
+        "description": "Ask what the RBI directions say, with citations",
+        "usage_hint": "nbfc: how long must KYC records be kept?",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["commands"]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

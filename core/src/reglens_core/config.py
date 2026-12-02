@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     site_url: str = "http://localhost:3000"
     # Where the site's contact form delivers questions and feedback (the owner's inbox).
     contact_to: str = ""
+    # Slack app (slash command /reglens). The signing secret from the app's Basic Information
+    # page; unset, the endpoint answers 404 and does nothing.
+    slack_signing_secret: SecretStr | None = None
     # Production: only the web app (which signs every call, signed in or not) may use /ask and
     # /search, so nobody can drain the free LLM quotas by calling the API directly.
     require_signed_requests: bool = False

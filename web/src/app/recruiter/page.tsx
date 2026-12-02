@@ -437,5 +437,6 @@ const STACK: [string, string][] = [
   ["LLMs", "Gemini, Groq and OpenRouter free tiers behind one fallback chain"],
   ["Frontend", "Next.js 16 (cache components, server actions), React 19, Tailwind, Auth.js"],
   ["Ops", "Render, Vercel, GitHub Actions (CI, quality gate, scheduler), Resend email"],
+  ["Integrations", "Slack slash command (signature-checked, replay-protected), iCalendar feeds, RSS"],
   ["Testing", "pytest against real Postgres, a dev and a held-out question set, CI retrieval gate"],
 ];

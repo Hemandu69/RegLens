@@ -22,6 +22,8 @@ services:
         sync: false
       - key: INTERNAL_API_SECRET
         sync: false
+      - key: SLACK_SIGNING_SECRET  # optional: the /reglens Slack command (slack/README.md)
+        sync: false
       - key: LLM_CHAIN
         sync: false
       - key: GEMINI_API_KEY
