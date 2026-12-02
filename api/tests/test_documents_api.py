@@ -86,13 +86,11 @@ def test_unknown_ids_are_404(setup: tuple[TestClient, int, int, int]) -> None:
     assert client.get("/paragraphs/999999999/history").status_code == 404
 
 
-def test_stats_are_counts_only() -> None:
-    """The /recruiter page's numbers: public counts and metrics, never anyone's data."""
-    from fastapi.testclient import TestClient
-
-    from reglens_api.main import app
-
-    body = TestClient(app).get("/stats").json()
+def test_stats_are_counts_only(setup: tuple[TestClient, int, int, int]) -> None:
+    """The /recruiter page's numbers: public counts and metrics, never anyone's data.
+    Uses the test database (through `setup`), never the one in DATABASE_URL."""
+    client = setup[0]
+    body = client.get("/stats").json()
     for key in ("documents_in_force", "paragraphs_in_force", "approved_changes", "answers_given"):
         assert isinstance(body[key], int)
     text = str(body)
