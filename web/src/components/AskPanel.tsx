@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Answer } from "@/components/Answer";
 import { Seal } from "@/components/Guilloche";
 import { LensMascot, TiedFile } from "@/components/Illustrations";
+import { askStreaming, type Stage } from "@/lib/askStream";
 import { todayIso } from "@/lib/format";
 import { BUSINESS_TYPES, type AskResult, type BusinessType, type Source } from "@/lib/types";
 
@@ -82,8 +83,6 @@ const TOPICS: { id: string; label: string; business: BusinessType | ""; question
     ],
   },
 ];
-
-type Stage = "searching" | "drafting" | "checking";
 
 type State =
   | { kind: "idle" }
@@ -164,64 +163,19 @@ export function AskPanel() {
     const q = text.trim();
     if (q.length < 3) return;
     setState({ kind: "asking", question: q, stage: "searching", sources: [] });
-    const payload = JSON.stringify({
-      question: q,
-      as_of: asOf && asOf !== today ? asOf : null,
-      business_type: businessType || null,
-    });
     const finish = (result: AskResult) => {
       setState({ kind: "done", result });
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     };
-    const fail = (message: string) => setState({ kind: "error", message });
-    try {
-      const res = await fetch("/api/ask/stream", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: payload,
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        fail(data.detail ?? "RegLens couldn't answer that.");
-        return;
-      }
-      if (!res.body) {
-        // No streaming here: ask the plain way.
-        const plain = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: payload });
-        const data = await plain.json();
-        if (plain.ok) finish(data as AskResult);
-        else fail(data.detail ?? "RegLens couldn't answer that.");
-        return;
-      }
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += value;
-        let cut: number;
-        while ((cut = buffer.indexOf("\n\n")) >= 0) {
-          const block = buffer.slice(0, cut);
-          buffer = buffer.slice(cut + 2);
-          const event = /^event: (.*)$/m.exec(block)?.[1];
-          const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? "{}");
-          if (event === "sources") {
-            setState((s) => (s.kind === "asking" ? { ...s, sources: data as Source[], stage: "drafting" } : s));
-          } else if (event === "drafting" || event === "checking") {
-            setState((s) => (s.kind === "asking" ? { ...s, stage: event } : s));
-          } else if (event === "answer") {
-            finish(data as AskResult);
-            return;
-          } else if (event === "error") {
-            fail(data.detail ?? "RegLens couldn't answer that.");
-            return;
-          }
-        }
-      }
-      fail("The answer was cut off. Try again.");
-    } catch {
-      fail("RegLens isn't reachable right now. Try again in a minute.");
-    }
+    await askStreaming(
+      { question: q, as_of: asOf && asOf !== today ? asOf : null, business_type: businessType || null },
+      {
+        sources: (sources) => setState((s) => (s.kind === "asking" ? { ...s, sources } : s)),
+        stage: (stage) => setState((s) => (s.kind === "asking" ? { ...s, stage } : s)),
+        answer: finish,
+        error: (message) => setState({ kind: "error", message }),
+      },
+    );
   }
 
   return (
@@ -336,6 +290,8 @@ export function AskPanel() {
             <a href="/gap-check" className="font-semibold text-guilloche underline decoration-1 underline-offset-4">
               Check it against every requirement
             </a>
+            . Or chat from any page: press <strong className="text-ink">Ask RegLens</strong> at the bottom
+            right and type a question, or <code className="rounded bg-sheet px-1 text-[0.85em]">/reglens</code> and a question as in Slack.
           </p>
         </div>
       </section>

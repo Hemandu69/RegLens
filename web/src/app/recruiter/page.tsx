@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 
+import { OpenChatButton } from "@/components/ChatWidget";
 import { Seal } from "@/components/Guilloche";
+import { RecruiterSamples } from "@/components/RecruiterSamples";
 import { api } from "@/lib/api";
 import { formatDate, shortTitle } from "@/lib/format";
 
@@ -57,7 +59,7 @@ export default function RecruiterPage() {
             Read the source on GitHub
           </a>
           <a href="#tour" className="rounded-xl px-2 py-2.5 font-semibold text-guilloche underline decoration-1 underline-offset-4">
-            Take the two-minute tour
+            Try it without signing in
           </a>
         </div>
       </header>
@@ -66,25 +68,68 @@ export default function RecruiterPage() {
         <LiveNumbers />
       </Suspense>
 
-      <section id="tour" aria-labelledby="tour-h" className="mt-24 scroll-mt-8">
+      <nav aria-label="On this page" className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        {JUMPS.map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="font-semibold text-ink-soft underline decoration-rule decoration-1 underline-offset-4 hover:text-stamp hover:decoration-stamp">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <section id="tour" aria-labelledby="tour-h" className="mt-20 scroll-mt-8">
         <h2 id="tour-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">
-          The two-minute tour
+          Try it now, no sign-in
         </h2>
-        <p className="mt-2 max-w-2xl text-ink-soft">No account needed for the first five steps.</p>
+        <p className="mt-2 max-w-2xl text-ink-soft">
+          Each link opens the live product on real RBI data. The chat buttons ask the question in the
+          Ask RegLens panel at the bottom right of every page.
+        </p>
         <Suspense fallback={<Tour />}>
           <TourWithLinks />
         </Suspense>
       </section>
 
-      <section aria-labelledby="arch-h" className="mt-24">
-        <h2 id="arch-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">How a question becomes a cited answer</h2>
+      <section id="features" aria-labelledby="feat-h" className="mt-24 scroll-mt-8">
+        <h2 id="feat-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">What&rsquo;s in RegLens</h2>
+        <p className="mt-2 max-w-2xl text-ink-soft">Everything the product does today, grouped by who it&rsquo;s for.</p>
+        <div className="mt-8 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((g) => (
+            <div key={g.title} className="border-t-2 border-ink pt-4">
+              <h3 className="text-lg font-bold">{g.title}</h3>
+              <p className="text-sm text-ink-faint">{g.who}</p>
+              <ul className="mt-3 space-y-2 text-[0.95rem] leading-snug text-ink-soft">
+                {g.items.map((it) => (
+                  <li key={it} className="border-l-2 border-rule pl-3">{it}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="signed-in" aria-labelledby="si-h" className="mt-24 scroll-mt-8">
+        <h2 id="si-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">Behind the sign-in, shown with sample data</h2>
         <p className="mt-2 max-w-2xl text-ink-soft">
+          Team features need an account, so here they are with a made-up company. The home panel and
+          review progress are the real components; nothing here is a customer&rsquo;s data.
+        </p>
+        <RecruiterSamples />
+      </section>
+
+      <section id="how" aria-labelledby="how-h" className="mt-24 scroll-mt-8">
+        <h2 id="how-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">How it works</h2>
+        <div className="mt-8 grid gap-12 lg:grid-cols-2">
+          <Flow title="A question becomes a cited answer" steps={ANSWER_FLOW} />
+          <Flow title="An RBI change reaches your inbox" steps={CHANGE_FLOW} />
+        </div>
+        <h3 className="mt-16 text-xl font-bold">The architecture</h3>
+        <p className="mt-1 max-w-2xl text-ink-soft">
           Four services, one Postgres. No queues or microservices: each piece is small enough to read in an afternoon.
         </p>
         <Pipeline />
       </section>
 
-      <section aria-labelledby="dec-h" className="mt-24">
+      <section id="decisions" aria-labelledby="dec-h" className="mt-24 scroll-mt-8">
         <h2 id="dec-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">Decisions worth asking me about</h2>
         <dl className="mt-8 grid gap-x-12 gap-y-9 md:grid-cols-2">
           {DECISIONS.map((d) => (
@@ -101,7 +146,7 @@ export default function RecruiterPage() {
         </dl>
       </section>
 
-      <section aria-labelledby="q-h" className="mt-24">
+      <section id="quality" aria-labelledby="q-h" className="mt-24 scroll-mt-8">
         <h2 id="q-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">Measured, not assumed</h2>
         <p className="mt-2 max-w-2xl text-ink-soft">
           Questions are split 60/40 before any tuning. Everything is tuned on the development set; the
@@ -113,7 +158,7 @@ export default function RecruiterPage() {
         </Suspense>
       </section>
 
-      <section aria-labelledby="stack-h" className="mt-24 border-t border-rule pt-8">
+      <section id="stack" aria-labelledby="stack-h" className="mt-24 scroll-mt-8 border-t border-rule pt-8">
         <h2 id="stack-h" className="text-xl font-bold">Stack</h2>
         <dl className="mt-4 grid gap-x-10 gap-y-3 text-[0.95rem] sm:grid-cols-[10rem_minmax(0,1fr)]">
           {STACK.map(([k, v]) => (
@@ -176,7 +221,7 @@ async function LiveNumbers() {
   );
 }
 
-type Step = { title: string; body: string; href?: string; cta?: string };
+type Step = { title: string; body: string; href?: string; cta?: string; chat?: string };
 
 function steps(s: Stats | null): Step[] {
   const v = s?.showcase.versioned_paragraph;
@@ -187,6 +232,18 @@ function steps(s: Stats | null): Step[] {
       body: "Every sentence of the answer carries the paragraph it came from. Hover a citation to see the source on the right.",
       href: `/?q=${encodeURIComponent("How often must an NBFC update KYC for high-risk customers?")}`,
       cta: "Open with the question filled in",
+    },
+    {
+      title: "Chat with it, like the Slack command",
+      body: "Type a question, or /reglens and a question, in the chat on any page. Same pipeline: the paragraphs in force are found, the model writes only from them, and every citation is checked before you see a word. The chat shows each stage as it happens.",
+      chat: "/reglens how long must KYC records be kept?",
+      cta: "Ask in the chat",
+    },
+    {
+      title: "Watch it decline",
+      body: "Ask something the RBI directions don't cover. RegLens says so instead of guessing: out-of-scope questions are declined 100% of the time on both test sets.",
+      chat: "What is the GST rate on gold jewellery?",
+      cta: "Ask an out-of-scope question",
     },
     {
       title: "Ask about the past",
@@ -217,10 +274,28 @@ function steps(s: Stats | null): Step[] {
       cta: "Open the gap check",
     },
     {
+      title: "Browse what's covered",
+      body: "Every direction RegLens holds, its paragraph count, when it was last amended and what replaced it. Each direction opens paragraph by paragraph, with links to rbi.org.in.",
+      href: "/coverage",
+      cta: "Open coverage",
+    },
+    {
+      title: "Read the weekly digest",
+      body: "What changed this week for each kind of business, built only from reviewed changes. The same digest goes out by email on Mondays and as an RSS feed.",
+      href: "/digest",
+      cta: "Open the digest",
+    },
+    {
+      title: "Subscribe without an account",
+      body: "The RSS feed lists approved changes as they land; the sitemap and a designed 404 page are there too.",
+      href: "/feed.xml",
+      cta: "Open the RSS feed",
+    },
+    {
       title: "Share, follow and track (sign in)",
-      body: "Share any cited answer as a public page with a link preview, follow paragraphs to get an email when a reviewed change lands, and track obligations with your team.",
-      href: "/signin",
-      cta: "Sign in with Google",
+      body: "Share any cited answer as a public page with a link preview, follow paragraphs to get an email when a reviewed change lands, and track obligations with your team. The next section shows these with sample data.",
+      href: "#signed-in",
+      cta: "See them with sample data",
     },
   ];
 }
@@ -235,11 +310,17 @@ function Tour({ stats = null }: { stats?: Stats | null }) {
             <p className="text-lg font-bold">{st.title}</p>
             <p className="mt-1 max-w-2xl leading-relaxed text-ink-soft">{st.body}</p>
           </div>
-          {st.href && (
+          {st.chat ? (
+            <OpenChatButton question={st.chat}>{st.cta}</OpenChatButton>
+          ) : st.href?.startsWith("#") || st.href?.endsWith(".xml") ? (
+            <a href={st.href} className="whitespace-nowrap font-semibold text-guilloche underline decoration-1 underline-offset-4">
+              {st.cta}
+            </a>
+          ) : st.href ? (
             <Link href={st.href} className="whitespace-nowrap font-semibold text-guilloche underline decoration-1 underline-offset-4">
               {st.cta}
             </Link>
-          )}
+          ) : null}
         </li>
       ))}
     </ol>
@@ -387,6 +468,115 @@ function Pipeline() {
   );
 }
 
+function Flow({ title, steps }: { title: string; steps: [string, string][] }) {
+  return (
+    <div>
+      <h3 className="text-xl font-bold">{title}</h3>
+      <ol className="mt-4 border-l-2 border-stamp/30">
+        {steps.map(([head, body], i) => (
+          <li key={head} className="relative pb-5 pl-7 last:pb-0">
+            <span className="figures absolute -left-[0.8rem] top-0 flex h-6 w-6 items-center justify-center rounded-full bg-stamp text-xs font-bold text-white">
+              {i + 1}
+            </span>
+            <p className="font-semibold leading-6 text-ink">{head}</p>
+            <p className="mt-0.5 text-[0.95rem] leading-relaxed text-ink-soft">{body}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+const JUMPS: [string, string][] = [
+  ["tour", "Try it"],
+  ["features", "Features"],
+  ["signed-in", "Team features"],
+  ["how", "How it works"],
+  ["decisions", "Decisions"],
+  ["quality", "Evaluation"],
+  ["stack", "Stack"],
+];
+
+const FEATURES = [
+  {
+    title: "Ask",
+    who: "Anyone, no account",
+    items: [
+      "Cited answers: every sentence links to its paragraph, or “not covered”",
+      "Answers stream in stages: sources found, drafting, checking",
+      "Ask about any past date; repealed rules apply only before their repeal",
+      "Narrow by business: bank, NBFC, payment aggregator, PPI issuer",
+      "A chat on every page, and /reglens in the chat or in Slack",
+    ],
+  },
+  {
+    title: "Read",
+    who: "Anyone, no account",
+    items: [
+      "Every direction split at RBI’s own numbering, paragraph by paragraph",
+      "Each paragraph’s versions with dates, shown as a redline",
+      "Coverage page: what’s held, what replaced what",
+      "Weekly digest per business type, RSS feed, sitemap",
+    ],
+  },
+  {
+    title: "Check a policy",
+    who: "Anyone, no account",
+    items: [
+      "Paste a policy: each requirement in force marked covered, partly or missing",
+      "The closest passage of your policy shown beside each requirement",
+      "Compared in memory by meaning: never stored, never sent to an LLM",
+    ],
+  },
+  {
+    title: "Track",
+    who: "Signed-in teams",
+    items: [
+      "Obligations tracker per organisation: status, owner, due date, notes",
+      "Recurring duties (“every six months”) read from the paragraph itself",
+      "Private calendar feed (iCalendar) and CSV export",
+      "Notes encrypted at rest; teams isolated by row-level security",
+    ],
+  },
+  {
+    title: "Stay informed",
+    who: "Signed-in members",
+    items: [
+      "Follow a paragraph; one email when a reviewed change to it lands",
+      "Home panel: this week’s changes, what’s due, tracker at a glance",
+      "Shareable answer pages with link previews",
+      "Monday digest email; invites to the team by email",
+    ],
+  },
+  {
+    title: "Review and run",
+    who: "Admins",
+    items: [
+      "Review queues for amendments and obligations, chapter by chapter",
+      "Import health, index freshness and answer times on /admin",
+      "Daily RBI import, Monday digest, keep-alive on GitHub Actions",
+      "Retrieval quality gate on every pull request",
+    ],
+  },
+];
+
+const ANSWER_FLOW: [string, string][] = [
+  ["Filter by date and business", "Only paragraph versions in force on the chosen date, for the chosen kind of business, can be used. Superseded text is never a candidate."],
+  ["Search two ways", "pgvector embeddings for meaning and Postgres full text for exact terms like “V-CIP”, merged by reciprocal rank fusion. Rare abbreviations are spelled out in the index."],
+  ["Decline early", "If nothing is close enough, the answer is “not covered” and no model is called."],
+  ["Draft from the paragraphs only", "A free LLM gets the top paragraphs and their sibling clauses, and must return claims tagged with the labels of the paragraphs they rest on."],
+  ["Check every claim", "Each label must be a retrieved paragraph and each number must appear in its source. Failing claims are dropped; if none survive, RegLens declines."],
+  ["Show the sources", "The answer arrives with the cited paragraphs, their dates, later amendments and a link to rbi.org.in."],
+];
+
+const CHANGE_FLOW: [string, string][] = [
+  ["RBI publishes", "The daily job reads RBI’s notification feeds politely (robots.txt, 3 seconds apart) and downloads new circulars."],
+  ["Parse and link", "The circular is split into paragraphs; phrases like “paragraph 38 shall be substituted” are matched to the paragraph they change."],
+  ["A person reviews", "Proposed amendments and obligations wait in a queue. Nothing unreviewed changes a version or reaches a team."],
+  ["A new version", "Approval writes a new paragraph version with its effective date; the old one stays for questions about earlier dates."],
+  ["Teams hear about it", "Followers get one email, trackers flag the row as changed, the digest and RSS feed pick it up."],
+];
+
 const DECISIONS = [
   {
     title: "Every sentence cites a paragraph, or RegLens declines",
@@ -427,6 +617,21 @@ const DECISIONS = [
     title: "Production on free tiers, hardened",
     body: "ONNX embeddings fit Render’s 512 MB; a fallback chain spreads load over free LLM tiers; notes are AES-GCM encrypted at rest; strict CSP, rate limits and signed requests keep the API closed.",
     path: "core/src/reglens_core/crypto.py",
+  },
+  {
+    title: "A gap check that never keeps your policy",
+    body: "Policies are split into passages, embedded in memory and compared with every requirement in force by cosine similarity; thresholds were set by hand-checking real matches. No LLM, no storage, and requirement vectors are cached as float32 to stay inside 512 MB.",
+    path: "core/src/reglens_core/gapcheck.py",
+  },
+  {
+    title: "A chatbot that can’t make things up",
+    body: "The chat and the Slack command reuse the answer pipeline rather than a free-form model, so nothing unchecked is shown. Slack requests are HMAC-verified with a five-minute replay window, and replies only go to hooks.slack.com.",
+    path: "api/src/reglens_api/routes_slack.py",
+  },
+  {
+    title: "Search that knows RBI’s abbreviations",
+    body: "Definitions like “Video based Customer Identification Process (V-CIP)” are read from the directions and rare abbreviations spelled out in the index; spelling out common ones lowered recall, so they’re left alone. Sibling clauses give the model the whole list.",
+    path: "core/src/reglens_core/retrieval/acronyms.py",
   },
 ];
 

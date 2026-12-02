@@ -1,5 +1,8 @@
 # RegLens in Slack: the `/reglens` command
 
+The website has the same command: press **Ask RegLens** at the bottom right of any page and
+type `/reglens` and a question, no Slack needed.
+
 Ask from any channel; the answer is visible only to you and cites every line:
 
 ```

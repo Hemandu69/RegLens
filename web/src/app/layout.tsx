@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Account } from "@/components/Account";
+import { ChatWidget } from "@/components/ChatWidget";
 import { WaveBand } from "@/components/Guilloche";
 import { LensMark } from "@/components/Illustrations";
 import { SITE_URL } from "@/lib/site";
@@ -103,6 +104,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </p>
           </div>
         </footer>
+        <ChatWidget />
       </body>
     </html>
   );

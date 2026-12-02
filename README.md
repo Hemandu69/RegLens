@@ -92,7 +92,14 @@ Every pull request that touches search, answering, parsing or the eval files run
 gate ([eval/quality_gates.yaml](eval/quality_gates.yaml)): retrieval scores block the merge if
 they fall; answer scores are measured nightly and reported.
 
-## In Slack
+## Chat and Slack
+
+Every page has an **Ask RegLens** chat (bottom right): type a question, or `/reglens` and a
+question as in Slack. It is the same pipeline as the ask box, not a free-form chatbot: the
+directions in force are searched, the LLM writes only from the paragraphs found, every
+citation and number is checked before anything is shown, and questions the directions don't
+cover get "not covered". Each message is answered on its own; the conversation stays in the
+browser tab.
 
 `/reglens <question>` gives the same cited answers in any Slack channel, visible only to
 the person who asked. Requests are signature-checked and replay-protected; setup takes five

@@ -27,7 +27,7 @@ export function ProgressPanel({
   const current = docs.find((d) => String(d.document_id) === doc);
   return (
     <div className="mt-6 space-y-5">
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {docs.map((d) => {
           const reviewed = d.approved + d.rejected;
           const pct = (n: number) => `${d.total ? (n / d.total) * 100 : 0}%`;
