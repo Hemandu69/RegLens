@@ -58,6 +58,16 @@ export async function confirmDocument(id: number, appliesTo: string[]): Promise<
   return call(`/admin/review/documents/${id}`, { applies_to: appliesTo });
 }
 
+/** Everything the queue shows for a filter, on every page. `expected` is the total the reviewer saw. */
+export async function decideAllMatching(
+  filter: { document_id: number | null; chapter: string | null },
+  decision: "approve" | "reject",
+  expected: number,
+  note?: string,
+): Promise<Result> {
+  return call("/admin/review/obligations/matching", { ...filter, decision, expected, note: note || null });
+}
+
 export async function decideChapter(
   documentId: number,
   chapter: string,

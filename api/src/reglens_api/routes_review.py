@@ -6,6 +6,7 @@ approves it (hard rule 3). This is the browser version of `reglens-ingest review
 - GET  /admin/review/obligations?document_id=&status=&offset=&limit=
 - POST /admin/review/obligations/{id}            approve | reject | edit
 - POST /admin/review/obligations/bulk            approve or reject many at once
+- POST /admin/review/obligations/matching        everything the queue shows for a filter
 - GET  /admin/review/amendments?status=
 - POST /admin/review/amendments/{id}             approve | reject | edit
 - GET  /admin/review/documents                   which businesses each document binds
@@ -72,6 +73,18 @@ class ChapterDecision(BaseModel):
     chapter: str = Field(max_length=300)  # "" = paragraphs outside any chapter
     decision: Literal["approve", "reject"]
     expected: int = Field(ge=1, le=2000)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class MatchingDecision(BaseModel):
+    """Decide every pending obligation the queue shows for a filter (all of them, one
+    direction, or one chapter of it), across every page. `expected` is the total the
+    reviewer saw: if the queue changed since, nothing is decided."""
+
+    document_id: int | None = None
+    chapter: str | None = Field(default=None, max_length=300)
+    decision: Literal["approve", "reject"]
+    expected: int = Field(ge=1, le=5000)
     note: str | None = Field(default=None, max_length=1000)
 
 
@@ -165,6 +178,21 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
                 ],
             }
 
+    def _queue(columns: Any, status: str, document_id: int | None, chapter: str | None) -> Any:
+        """The review queue's query: the list and "decide all matching" share it, so the
+        count a reviewer sees is exactly what gets decided."""
+        q = (
+            select(*columns)
+            .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+            .join(Document, Document.id == Paragraph.document_id)
+            .where(Obligation.status == status, document_in_force())
+        )
+        if document_id is not None:
+            q = q.where(Paragraph.document_id == document_id)
+        if chapter is not None:
+            q = q.where(_chapter() == chapter)
+        return q
+
     @router.get("/obligations")
     def obligations(
         _: Admin,
@@ -177,16 +205,7 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
     ) -> dict[str, Any]:
         limit = min(max(limit, 1), 100)
         with factory() as s:
-            q = (
-                select(Obligation, Paragraph, Document.title)
-                .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
-                .join(Document, Document.id == Paragraph.document_id)
-                .where(Obligation.status == status, document_in_force())
-            )
-            if document_id is not None:
-                q = q.where(Paragraph.document_id == document_id)
-            if chapter is not None:
-                q = q.where(_chapter() == chapter)
+            q = _queue((Obligation, Paragraph, Document.title), status, document_id, chapter)
             total = s.scalar(select(func.count()).select_from(q.subquery()))
             rows = s.execute(
                 q.order_by(Paragraph.document_id, Paragraph.position, Obligation.id)
@@ -238,6 +257,34 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
                 done += 1
         except ob_review.ObligationReviewError as exc:
             raise HTTPException(422, f"stopped after {done}: {exc}") from exc
+        return {"done": done}
+
+    @router.post("/obligations/matching")
+    def obligations_matching(
+        body: MatchingDecision, reviewer: Admin, factory: Factory
+    ) -> dict[str, int]:
+        if body.decision == "reject" and not (body.note or "").strip():
+            raise HTTPException(422, "say why they're rejected")
+        pending = ReviewStatus.PENDING_REVIEW.value
+        with factory() as s:
+            q = _queue((Obligation.id,), pending, body.document_id, body.chapter)
+            q = q.order_by(Paragraph.document_id, Paragraph.position, Obligation.id)
+            ids = s.scalars(q).all()
+        if len(ids) != body.expected:
+            raise HTTPException(
+                409, f"{len(ids)} are waiting now, not {body.expected}: reload and check again."
+            )
+        done = 0
+        try:
+            for oid in ids:
+                _decide(factory, oid, Decision(decision=body.decision, note=body.note), reviewer)
+                done += 1
+        except ob_review.ObligationReviewError as exc:
+            raise HTTPException(422, f"stopped after {done}: {exc}") from exc
+        log.info(
+            "all matching (document %s, chapter %r): %s %d",
+            body.document_id, body.chapter, body.decision, done,
+        )  # fmt: skip
         return {"done": done}
 
     @router.get("/progress")

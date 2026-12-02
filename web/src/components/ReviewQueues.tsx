@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   confirmDocument,
+  decideAllMatching,
   decideAmendment,
   decideObligation,
   decideObligations,
@@ -59,8 +61,20 @@ export function KeyboardHelp() {
   );
 }
 
-export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
+export function ObligationQueue({
+  items,
+  total,
+  filter,
+}: {
+  items: ReviewObligation[];
+  /** Everything waiting for this filter, on every page. */
+  total: number;
+  filter: { document_id: number | null; chapter: string | null };
+}) {
+  const router = useRouter();
   const [selected, setSelected] = useState<number[]>([]);
+  // "Select all" covers every page: the server decides them, checking the count still matches.
+  const [all, setAll] = useState(false);
   const [done, setDone] = useState<Record<number, string>>({});
   const [bulkNote, setBulkNote] = useState("");
   const [pending, start] = useTransition();
@@ -96,7 +110,24 @@ export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [focus]);
 
+  const waiting = total - Object.keys(done).length;
+  const count = all ? waiting : selected.length;
+
   function bulk(decision: "approve" | "reject") {
+    if (all) {
+      const verb = decision === "approve" ? "Approve" : "Reject";
+      if (!window.confirm(`${verb} all ${waiting} waiting obligations${waiting > open.length ? ", including the ones on other pages" : ""}? Each one ${decision === "approve" ? "goes to every team's tracker" : "is marked rejected"}.`)) return;
+      start(async () => {
+        const res = await decideAllMatching(filter, decision, waiting, bulkNote);
+        if (res.ok) {
+          setAll(false);
+          setSelected([]);
+          setMessage({ text: `${waiting} ${decision === "approve" ? "approved" : "rejected"}.`, error: false });
+          router.refresh();
+        } else setMessage({ text: res.message, error: true });
+      });
+      return;
+    }
     const ids = selected.filter((id) => !done[id]);
     if (!ids.length) return;
     start(async () => {
@@ -115,22 +146,26 @@ export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            checked={open.length > 0 && open.every((i) => selected.includes(i.id))}
-            onChange={(e) => setSelected(e.target.checked ? open.map((i) => i.id) : [])}
+            checked={all && waiting > 0}
+            disabled={waiting === 0}
+            onChange={(e) => {
+              setAll(e.target.checked);
+              setSelected(e.target.checked ? open.map((i) => i.id) : []);
+            }}
             className="accent-[var(--stamp)]"
           />
-          Select all on this page
+          Select all{all && waiting > open.length ? ` ${waiting}, on every page` : ""}
         </label>
-        <button type="button" disabled={pending || !selected.length} onClick={() => bulk("approve")}
+        <button type="button" disabled={pending || !count} onClick={() => bulk("approve")}
           className="rounded-lg bg-stamp px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
-          Approve {selected.length || ""}
+          Approve {count || ""}
         </button>
         <input value={bulkNote} onChange={(e) => setBulkNote(e.target.value)} placeholder="Reason, for rejecting"
           aria-label="Reason for rejecting the selected obligations"
           className="min-w-[12rem] rounded-lg border border-rule bg-sheet px-3 py-1.5 text-sm" />
-        <button type="button" disabled={pending || !selected.length || !bulkNote.trim()} onClick={() => bulk("reject")}
+        <button type="button" disabled={pending || !count || !bulkNote.trim()} onClick={() => bulk("reject")}
           className="rounded-lg border border-redtape/50 px-3 py-1.5 text-sm font-semibold text-redtape disabled:opacity-40">
-          Reject {selected.length || ""}
+          Reject {count || ""}
         </button>
         {message && <Feedback text={message.text} error={message.error} />}
       </div>
@@ -141,8 +176,14 @@ export function ObligationQueue({ items }: { items: ReviewObligation[] }) {
             item={o}
             decided={done[o.id]}
             selected={selected.includes(o.id)}
-            onSelect={(on) => setSelected((s) => (on ? [...s, o.id] : s.filter((x) => x !== o.id)))}
-            onDone={(label) => setDone((d) => ({ ...d, [o.id]: label }))}
+            onSelect={(on) => {
+              setAll(false); // unticking one card means "not all" any more
+              setSelected((s) => (on ? [...s, o.id] : s.filter((x) => x !== o.id)));
+            }}
+            onDone={(label) => {
+              setDone((d) => ({ ...d, [o.id]: label }));
+              setSelected((s) => s.filter((x) => x !== o.id));
+            }}
           />
         ))}
       </ol>

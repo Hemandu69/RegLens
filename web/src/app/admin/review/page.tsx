@@ -135,7 +135,12 @@ async function ObligationTab({
         <p className="py-12 text-ink-soft">Nothing waiting here. Every extracted obligation has been reviewed.</p>
       ) : (
         <>
-          <ObligationQueue key={`${doc}-${chapter}-${offset}`} items={page.items} />
+          <ObligationQueue
+            key={`${doc}-${chapter}-${offset}`}
+            items={page.items}
+            total={page.total}
+            filter={{ document_id: doc ? Number(doc) : null, chapter }}
+          />
           <nav aria-label="Pages" className="mt-6 flex items-center justify-between text-sm">
             <span className="figures text-ink-faint">
               {offset + 1}-{Math.min(offset + size, page.total)} of {page.total}

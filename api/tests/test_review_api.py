@@ -208,3 +208,31 @@ def test_progress_and_chapter_decisions_need_the_count_seen(world: World) -> Non
     assert (
         world.client.get("/admin/review/progress", headers=headers(world.other)).status_code == 403
     )
+
+
+def test_select_all_decides_every_page_of_the_filter_with_the_count_seen(world: World) -> None:
+    h = headers(world.admin)
+    listed = world.client.get(
+        "/admin/review/obligations", params={"document_id": world.doc, "limit": 1}, headers=h
+    ).json()
+    assert (listed["total"], len(listed["items"])) == (3, 1)  # one per page, three in all
+
+    stale = {"document_id": world.doc, "decision": "approve", "expected": 2}
+    res = world.client.post("/admin/review/obligations/matching", json=stale, headers=h)
+    assert res.status_code == 409  # the reviewer saw 2, there are 3: nothing decided
+    no_reason = {**stale, "decision": "reject", "expected": 3}
+    res = world.client.post("/admin/review/obligations/matching", json=no_reason, headers=h)
+    assert res.status_code == 422
+    other = world.client.post(
+        "/admin/review/obligations/matching", json={**stale, "expected": 3},
+        headers=headers(world.other),
+    )  # fmt: skip
+    assert other.status_code == 403
+
+    ok = {**stale, "expected": 3}
+    res = world.client.post("/admin/review/obligations/matching", json=ok, headers=h)
+    assert res.json() == {"done": 3}
+    after = world.client.get(
+        "/admin/review/obligations", params={"document_id": world.doc}, headers=h
+    ).json()
+    assert after["total"] == 0
