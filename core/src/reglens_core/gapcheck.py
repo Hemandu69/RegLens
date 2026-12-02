@@ -38,7 +38,7 @@ MAX_REQUIREMENTS = 1_500
 _DUTY = re.compile(r"\b(shall|must|is required to|are required to)\b", re.I)
 _PARENT = re.compile(r"^(.*)\([^()]*\)$")  # "47(1)" -> "47", "5(1)(ii)" -> "5(1)"
 _DEFINITIONS = re.compile(r"\bdefinitions?\b", re.I)
-_cache: dict[tuple[str, int], list[float]] = {}
+_cache: dict[tuple[str, int], np.ndarray] = {}  # float32: ~1.5 KB a requirement
 
 
 @dataclass
@@ -130,7 +130,7 @@ def _requirement_vectors(embedder: Embedder, reqs: list[Requirement]) -> np.ndar
         prefix = BGE_QUERY_PREFIX if "bge" in str(version).lower() else ""
         for r, v in zip(missing, embedder.embed_documents([prefix + r.text for r in missing]),
                         strict=True):  # fmt: skip
-            _cache[(version, r.paragraph_id)] = list(v)
+            _cache[(version, r.paragraph_id)] = np.asarray(v, dtype=np.float32)
     return _unit([_cache[(version, r.paragraph_id)] for r in reqs])
 
 
