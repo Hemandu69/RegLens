@@ -5,6 +5,10 @@
     "background_color": "#1e2a3a"
   },
   "features": {
+    "bot_user": {
+      "display_name": "RegLens",
+      "always_online": false
+    },
     "slash_commands": [
       {
         "command": "/reglens",
