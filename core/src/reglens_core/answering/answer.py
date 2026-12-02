@@ -34,6 +34,8 @@ from reglens_core.answering.providers import DATA_NOTICES, LLMProvider, Provider
 from reglens_core.answering.validate import LLMAnswer, check, parse
 from reglens_core.config import settings
 from reglens_core.retrieval import Embedder, Filters, Hit, Reranker, retrieve
+from reglens_core.retrieval.chunking import index_version
+from reglens_core.retrieval.search import with_siblings
 
 
 @dataclass
@@ -160,11 +162,14 @@ def answer_question(
             f"(best {signal} {best:.2f}, threshold {threshold:.2f})."
         )
         return result
+    # The clauses next to the top list items: a rule's number often sits in a sibling.
+    hits = found.hits + with_siblings(s, found.hits, f.as_of, index_version(embedder.version))
+    result.sources = hits
     key = cache_key(
         question,
         f.as_of.isoformat(),
         {"topics": sorted(f.topics), "business_type": f.business_type},
-        [h.chunk_id for h in found.hits],
+        [h.chunk_id for h in hits],
         PROMPT_VERSION,
     )
     stage("sources")
@@ -176,8 +181,8 @@ def answer_question(
         result.reason = "Answering is switched off (no LLM configured). Showing the sources."
         return result
 
-    sources = {label(i): format_source(i, h) for i, h in enumerate(found.hits)}
-    user = build_user_prompt(question, f.as_of, found.hits)
+    sources = {label(i): format_source(i, h) for i, h in enumerate(hits)}
+    user = build_user_prompt(question, f.as_of, hits)
     t0 = time.perf_counter()
     reply: LLMAnswer | None = None
     problems: list[str] = []

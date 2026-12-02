@@ -97,8 +97,9 @@ def daily(factory: sessionmaker[Session]) -> dict[str, Any]:
             else:
                 out["amendment_links"] += circular_links(factory, doc_id, client, provider).new
     out["change_alerts"] = _change_alerts(factory)
+    # Always: also rebuilds chunks made under an older chunk format (quick when none are).
+    out["embedded"] = embed_pending(factory, default_embedder()).chunks_embedded
     if out["parsed"]:
-        out["embedded"] = embed_pending(factory, default_embedder()).chunks_embedded
         out["obligations_queued"] = extract(factory, out["parsed"], provider).queued
     return out
 

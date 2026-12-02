@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from reglens_core.db.models import Chunk, Job, Paragraph
 from reglens_core.db.vocab import JobStatus
+from reglens_core.retrieval.acronyms import expansions, find_definitions, rare
 from reglens_core.retrieval.chunking import (
+    CHUNK_FORMAT,
     chunk_heading,
     chunk_paragraph,
     embedding_input,
@@ -50,8 +52,11 @@ def build_chunks(factory: sessionmaker[Session]) -> int:
         doc_ids = {p.document_id for p in paras}
         # Parent text, from the version in force at the same time as the child.
         lookup: dict[tuple[int, str], list[Paragraph]] = {}
+        texts: dict[int, list[str]] = {}
         for p in s.scalars(select(Paragraph).where(Paragraph.document_id.in_(doc_ids))):
             lookup.setdefault((p.document_id, p.para_no), []).append(p)
+            texts.setdefault(p.document_id, []).append(p.text)
+        abbreviations = {d: rare(find_definitions(t), t) for d, t in texts.items()}
 
         for p in paras:
             parent_no = parent_para_no(p.para_no)
@@ -64,8 +69,10 @@ def build_chunks(factory: sessionmaker[Session]) -> int:
                     versions[-1] if versions else None,
                 )  # fmt: skip
             heading = chunk_heading(p.heading_path, p.para_no)
-            context = parent_context(parent.text if parent else None)
+            parent_ctx = parent_context(parent.text if parent else None)
             for c in chunk_paragraph(p.text, p.is_table):
+                spelled = expansions(c.text, abbreviations[p.document_id])
+                context = "\n".join(x for x in (parent_ctx, spelled) if x) or None
                 s.add(Chunk(paragraph_id=p.id, chunk_index=c.index, heading_path=heading,
                             text=c.text, context=context))  # fmt: skip
                 created += 1
@@ -88,6 +95,15 @@ def embed_pending(
         with factory.begin() as s:
             s.execute(delete(Chunk))
     version = index_version(embedder.version)
+    with factory.begin() as s:
+        # Chunks built under an older chunk format have older context text: rebuild them
+        # (re-embedding alone would keep the old context).
+        s.execute(
+            delete(Chunk).where(
+                Chunk.embedding_model_version.is_not(None),
+                ~Chunk.embedding_model_version.endswith(f"|chunks-{CHUNK_FORMAT}"),
+            )
+        )
     stats = EmbedStats(chunks_created=build_chunks(factory), index_version=version)
     while True:
         with factory.begin() as s:

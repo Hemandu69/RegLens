@@ -15,7 +15,9 @@ from dataclasses import dataclass
 
 # Bump when the embedded text format changes: stored vectors are tagged with
 # "<model>@<revision>|chunks-<CHUNK_FORMAT>", so a bump forces re-embedding.
-CHUNK_FORMAT = "v2"
+# v3: the context also spells out abbreviations the direction defines ("SCN = Show Cause
+# Notice"), so clauses that use only the abbreviation match questions in full words.
+CHUNK_FORMAT = "v3"
 PARENT_CONTEXT_CHARS = 300
 
 MAX_WORDS = 300  # ~400 tokens of English legal text, under bge's 512-token limit

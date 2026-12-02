@@ -125,6 +125,15 @@ def _filtered(q: Select, f: Filters) -> Select:  # type: ignore[type-arg]
     return q.where(and_(*conds))
 
 
+def same_model(index_version: str):  # type: ignore[no-untyped-def]
+    """Chunks embedded by the same model, whatever the chunk format ("<model>|chunks-v3"
+    also accepts "|chunks-v2"). The vectors are comparable; only the extra context differs.
+    So a format change never leaves production without semantic search while the daily
+    job rebuilds the chunks in the new format."""
+    model = index_version.split("|chunks-", 1)[0]
+    return Chunk.embedding_model_version.startswith(f"{model}|chunks-", autoescape=True)
+
+
 def vector_search(
     s: Session, query_vec: list[float], model_version: str, f: Filters, k: int
 ) -> list[tuple[int, float]]:
@@ -133,7 +142,7 @@ def vector_search(
     distance = Chunk.embedding.cosine_distance(query_vec)
     inner = (
         _filtered(select(Chunk.id, distance.label("d")), f)
-        .where(Chunk.embedding.is_not(None), Chunk.embedding_model_version == model_version)
+        .where(Chunk.embedding.is_not(None), same_model(model_version))
         .order_by(distance)
         .limit(k)
         .cte("v")
@@ -354,3 +363,58 @@ def _dedupe_paragraphs(hits: list[Hit]) -> list[Hit]:
 
 
 _WORDS = re.compile(r"[^a-z0-9]+")
+
+
+def with_siblings(
+    s: Session,
+    hits: list[Hit],
+    as_of: date,
+    version: str,
+    top: int = 3,
+    per_hit: int = 2,
+    cap: int = 4,
+) -> list[Hit]:
+    """Extra sources for answering: the clauses next to a retrieved list item.
+
+    RBI puts a rule's numbers in its sub-clauses: 6(1) says "issue a show cause notice",
+    6(2) says "give not less than 21 days to reply". A question can match 6(1) and miss
+    6(2); the model can only cite what it is shown. So for the top hits, add up to
+    `per_hit` siblings (or, for a parent, its first sub-clauses), nearest by position, in
+    force on the same date. Search results and the retrieval metrics are unchanged.
+    """
+    from reglens_core.retrieval.chunking import parent_para_no
+
+    have = {h.paragraph_id for h in hits}
+    wanted: list[int] = []
+    for h in hits[:top]:
+        group = parent_para_no(h.para_no) or h.para_no.split("#", 1)[0]
+        child = re.compile(rf"^{re.escape(group)}\([^()]+\)$")
+        rows = s.execute(
+            select(Paragraph.id, Paragraph.para_no, Paragraph.position).where(
+                Paragraph.document_id == h.document_id,
+                Paragraph.para_no.startswith(f"{group}("),
+                Paragraph.effective_from <= as_of,
+                or_(Paragraph.effective_to.is_(None), Paragraph.effective_to > as_of),
+            )
+        ).all()
+        here = next((r.position for r in rows if r.id == h.paragraph_id), None)
+        near = sorted(
+            (r for r in rows if child.match(r.para_no) and r.id not in have),
+            key=lambda r: abs(r.position - here) if here is not None else r.position,
+        )
+        for r in near[:per_hit]:
+            if r.id not in have and len(wanted) < cap:
+                have.add(r.id)
+                wanted.append(r.id)
+    if not wanted:
+        return []
+    first_chunk = {
+        pid: cid
+        for pid, cid in s.execute(
+            select(Chunk.paragraph_id, func.min(Chunk.id))
+            .where(Chunk.paragraph_id.in_(wanted), same_model(version))
+            .group_by(Chunk.paragraph_id)
+        ).all()
+    }
+    loaded = _load_hits(s, [first_chunk[p] for p in wanted if p in first_chunk])
+    return [loaded[first_chunk[p]] for p in wanted if p in first_chunk and first_chunk[p] in loaded]

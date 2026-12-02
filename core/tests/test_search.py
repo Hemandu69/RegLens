@@ -237,3 +237,49 @@ def test_same_wording_in_two_directions_is_one_hit(factory: sessionmaker[Session
         h.para_no for h in anyone.hits
     ) == ["11", "12"]
     assert sorted(h.para_no for h in nbfc.hits) == ["11", "12"]  # its own copy when narrowed
+
+
+def test_siblings_give_the_model_the_clause_with_the_number(factory: sessionmaker[Session]) -> None:
+    from reglens_core.retrieval.search import with_siblings
+
+    with factory.begin() as s:
+        d = _doc(s)
+        _add(s, d, "6", "The policy shall include measures of natural justice:")
+        _add(s, d, "6(1)", "Issue a detailed Show Cause Notice (SCN) to the person.")
+        _add(s, d, "6(2)", "Give not less than 21 days to respond to the said SCN.")
+        _add(s, d, "6(3)", "Pass a reasoned order on the SCN.")
+        _add(s, d, "7", "Report frauds to the RBI within 14 days.")
+        _refresh(s)
+    with factory() as s:
+        found = retrieve(s, "issue a show cause notice", EMB, top_k=1)
+        assert [h.para_no for h in found.hits] == ["6(1)"]
+        extra = with_siblings(s, found.hits, date.today(), index_version(EMB.version))
+    assert [h.para_no for h in extra] == ["6(2)", "6(3)"]  # nearest siblings, not 6 or 7
+    with factory() as s:
+        assert with_siblings(s, found.hits, date(2000, 1, 1), index_version(EMB.version)) == []
+
+
+def test_an_older_chunk_format_of_the_same_model_still_searches(
+    factory: sessionmaker[Session],
+) -> None:
+    """While the daily job rebuilds chunks in a new format, semantic search keeps working."""
+    with factory.begin() as s:
+        d = _doc(s)
+        _add(
+            s,
+            d,
+            "1",
+            "Video based customer identification process.",
+            version=f"{EMB.version}|chunks-v1",
+        )
+        _add(
+            s,
+            d,
+            "2",
+            "Video based customer identification process.",
+            version="other-model|chunks-v3",
+        )
+        _refresh(s)
+    with factory() as s:
+        res = retrieve(s, "video based customer identification", EMB, mode="vector")
+    assert [h.para_no for h in res.hits] == ["1"]  # same model: yes; another model: never
