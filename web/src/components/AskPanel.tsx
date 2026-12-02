@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Answer } from "@/components/Answer";
 import { Seal } from "@/components/Guilloche";
 import { LensMascot, TiedFile } from "@/components/Illustrations";
 import { askStreaming, type Stage } from "@/lib/askStream";
+import { COVERAGE, parseCommand } from "@/lib/command";
 import { todayIso } from "@/lib/format";
 import { BUSINESS_TYPES, type AskResult, type BusinessType, type Source } from "@/lib/types";
 
@@ -88,7 +90,8 @@ type State =
   | { kind: "idle" }
   | { kind: "asking"; question: string; stage: Stage; sources: Source[] }
   | { kind: "done"; result: AskResult }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "about" };
 
 const noSubscription = () => () => {};
 // A link like /?q=... fills in the question (never sends it: a link mustn't spend quota).
@@ -160,8 +163,15 @@ export function AskPanel() {
   const placeholder = useTypedPlaceholder(!focused && question === "" && state.kind !== "asking");
 
   async function ask(text: string, businessType: string = business) {
-    const q = text.trim();
-    if (q.length < 3) return;
+    if (text.trim().length < 3) return;
+    // "/reglens nbfc: …" works here too; questions about RegLens itself get the coverage list.
+    const cmd = parseCommand(text);
+    if (cmd.kind !== "ask") {
+      setState({ kind: "about" });
+      return;
+    }
+    const q = cmd.question;
+    if (cmd.business) businessType = cmd.business;
     setState({ kind: "asking", question: q, stage: "searching", sources: [] });
     const finish = (result: AskResult) => {
       setState({ kind: "done", result });
@@ -302,6 +312,23 @@ export function AskPanel() {
         {state.kind === "error" && (
           <div role="alert" className="redtape-edge max-w-3xl rounded-r-xl bg-sheet px-5 py-4 text-ink">
             {state.message}
+          </div>
+        )}
+        {state.kind === "about" && (
+          <div role="status" className="max-w-3xl rounded-2xl border border-ink/10 bg-sheet px-6 py-5 text-ink">
+            <p className="font-semibold">RegLens answers questions about these RBI directions, with every line cited:</p>
+            <ul className="mt-3 space-y-1.5 text-ink-soft">
+              {COVERAGE.map((c) => (
+                <li key={c} className="border-l-2 border-rule pl-3">{c}</li>
+              ))}
+            </ul>
+            <p className="mt-4 text-sm text-ink-soft">
+              Ask a question about any of them, for example &ldquo;How long must KYC records be kept?&rdquo;.
+              Start with <code>nbfc:</code>, <code>bank:</code>, <code>pa:</code> or <code>ppi:</code> to narrow it.{" "}
+              <Link href="/coverage" className="text-guilloche underline decoration-1 underline-offset-4">
+                See every direction and its dates
+              </Link>
+            </p>
           </div>
         )}
         {state.kind === "done" && <Answer result={state.result} />}

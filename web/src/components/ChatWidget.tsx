@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { askStreaming, type Stage } from "@/lib/askStream";
+import { COVERAGE, parseCommand } from "@/lib/command";
 import type { AskResult } from "@/lib/types";
 
 /*
@@ -27,15 +28,10 @@ type Msg =
       reason: string | null;
     };
 
-const PREFIXES: Record<string, string> = {
-  bank: "bank",
-  banks: "bank",
-  nbfc: "digital_lender",
-  lender: "digital_lender",
-  pa: "payment_aggregator",
-  ppi: "ppi_issuer",
-  wallet: "ppi_issuer",
-};
+const ABOUT =
+  "I answer questions about these RBI directions, citing the paragraph for every line:\n" +
+  COVERAGE.map((c) => `• ${c}`).join("\n") +
+  "\nAsk about any of them, for example “how long must KYC records be kept?”.";
 const HELP =
   "Ask what the RBI directions say: every line of the answer cites its paragraph, and I say so when the directions don't cover it. " +
   "Try “how long must KYC records be kept?”, or start with nbfc:, bank:, pa: or ppi: to narrow it. " +
@@ -51,20 +47,6 @@ const STAGE: Record<Stage, string> = {
   checking: "Checking every citation…",
 };
 const STORE = "reglens-chat";
-
-/** "/reglens nbfc: question" -> { business: "digital_lender", question: "question" }. */
-export function parseChat(input: string): { help: true } | { help: false; business: string | null; question: string } {
-  let text = input.trim().replace(/^\/reglens\b/i, "").trim();
-  if (!text || /^(help|\?|hi|hello|hey|thanks|thank you|ok)\W*$/i.test(text)) return { help: true };
-  let business: string | null = null;
-  const m = /^([a-z ]{2,20}):\s*(.+)$/i.exec(text);
-  if (m && PREFIXES[m[1].trim().toLowerCase()]) {
-    business = PREFIXES[m[1].trim().toLowerCase()];
-    text = m[2];
-  }
-  if (text.split(/\s+/).length < 2) return { help: true };
-  return { help: false, business, question: text.slice(0, 1000) };
-}
 
 function toAnswer(r: AskResult): Msg {
   const byLabel = new Map(r.sources.map((s) => [s.label, s]));
@@ -132,9 +114,9 @@ export function ChatWidget() {
     const text = raw.trim();
     if (!text || busy) return;
     setInput("");
-    const parsed = parseChat(text);
-    if (parsed.help) {
-      setMsgs((m) => [...m, { role: "you", text }, { role: "bot", kind: "help", text: HELP }]);
+    const parsed = parseCommand(text);
+    if (parsed.kind !== "ask") {
+      setMsgs((m) => [...m, { role: "you", text }, { role: "bot", kind: "help", text: parsed.kind === "about" ? ABOUT : HELP }]);
       return;
     }
     setBusy(true);
@@ -232,7 +214,7 @@ export function ChatWidget() {
                     </Link>
                   </div>
                 ) : (
-                  <p className={m.kind === "error" ? "text-redtape" : "text-ink-soft"}>{m.text}</p>
+                  <p className={`whitespace-pre-line ${m.kind === "error" ? "text-redtape" : "text-ink-soft"}`}>{m.text}</p>
                 )}
               </li>
             ))}

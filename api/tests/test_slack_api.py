@@ -100,6 +100,10 @@ def test_acknowledges_then_posts_the_answer_to_slack_only(client) -> None:  # ty
     assert c.post("/slack/command", content=body, headers=h).status_code == 400  # no SSRF
     body, h = signed({"text": "help", "response_url": HOOK})
     assert "/reglens" in c.post("/slack/command", content=body, headers=h).json()["text"]
+    for about in ("what do you cover", "nbfc: what topics do you cover?", "what can I ask"):
+        body, h = signed({"text": about, "response_url": HOOK})
+        reply = c.post("/slack/command", content=body, headers=h).json()["text"]
+        assert "Payment aggregators" in reply
 
 
 def test_prefixes_and_urls() -> None:

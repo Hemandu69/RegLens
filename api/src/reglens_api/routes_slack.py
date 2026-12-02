@@ -14,6 +14,7 @@ the website (the public demo organisation), and rate-limited per Slack user.
 import hashlib
 import hmac
 import logging
+import re
 import time
 from datetime import date
 from typing import Any
@@ -54,6 +55,30 @@ HELP = (
     "(also `bank:`, `pa:`, `ppi:`)\n"
     "Covers KYC, digital lending, payment aggregators, prepaid instruments, fair conduct, "
     "outsourcing and fraud risk. A research assistant, not legal advice."
+)
+
+
+# Same rules as the website (web/src/lib/command.ts): greetings get the help text, questions
+# about RegLens itself get the coverage list. Neither is searched or sent to an LLM.
+GREETING = re.compile(r"^(help|\?|hi|hello|hey|thanks|thank you|ok|okay)\W*$", re.I)
+ABOUT = re.compile(
+    r"^(?:what|which)(?: (?:topics|rules|directions|regulations|areas|subjects|things|questions))?"
+    r" (?:do|can|does) (?:you|reglens|it) (?:cover|know|answer|handle|do|help with)\b"
+    r"|^(?:what(?:'s| is) covered|coverage|what can i ask"
+    r"|what are you|who are you|what is reglens)\b",
+    re.I,
+)
+COVERAGE = (
+    "I answer questions about these RBI directions, citing the paragraph for every line:\n"
+    "• KYC (the Commercial Banks and NBFC KYC Directions, 2025)\n"
+    "• Digital lending (Chapter III of the NBFC and Commercial Banks Credit Facilities "
+    "Directions, 2025)\n"
+    "• Fair conduct (NBFC Responsible Business Conduct Directions, 2025)\n"
+    "• Outsourcing (Managing Risks in Outsourcing Directions, 2025)\n"
+    "• Fraud risk (Fraud Risk Management Directions, 2026)\n"
+    "• Payment aggregators (Regulation of Payment Aggregators Directions, 2025)\n"
+    "• Wallets and prepaid instruments (Master Directions on PPIs, 2021)\n"
+    "Try `/reglens how long must KYC records be kept?`"
 )
 
 
@@ -200,10 +225,12 @@ def build(get_factory, get_embedder, get_reranker, get_provider, get_cache) -> A
             raise HTTPException(401, "bad Slack signature")
         form = {k: v[0] for k, v in parse_qs(body.decode()).items()}
         text = form.get("text", "").strip()
-        if not text or text.lower() in ("help", "?"):
+        if not text or GREETING.match(text):
             return {"response_type": "ephemeral", "text": HELP}
         business, question = parse(text)
-        if len(question) < 3:
+        if ABOUT.match(question):
+            return {"response_type": "ephemeral", "text": COVERAGE}
+        if len(question.split()) < 2:
             return {"response_type": "ephemeral", "text": HELP}
         who = f"slack:{form.get('team_id', '?')}:{form.get('user_id', '?')}"
         if not ask_limiter.allow(who, PER_HOUR):
