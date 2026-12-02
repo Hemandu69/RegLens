@@ -18,6 +18,7 @@ from reglens_api import (
     routes_contact,
     routes_digest,
     routes_documents,
+    routes_gapcheck,
     routes_orgs,
     routes_overview,
     routes_review,
@@ -136,6 +137,7 @@ app.include_router(routes_subscribe.build(get_factory))
 app.include_router(routes_watch.build(get_factory))
 app.include_router(routes_calendar.build(get_factory))
 app.include_router(routes_overview.build(get_factory))
+app.include_router(routes_gapcheck.build(get_factory, get_embedder))
 
 
 class SearchHit(BaseModel):

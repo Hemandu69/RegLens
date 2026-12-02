@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pgvector>=0.3.6",
     "httpx>=0.28",  # LLM providers, email (Resend)
+    "numpy>=1.26",  # gap check similarity (already installed with fastembed)
     "cryptography>=44",  # AES-GCM for notes and messages at rest (already in the image)
     # Local embeddings + re-ranker through ONNX Runtime: fits a 512 MB free host.
     "fastembed>=0.7",

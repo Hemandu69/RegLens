@@ -70,7 +70,7 @@ export default function RecruiterPage() {
         <h2 id="tour-h" className="text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold tracking-[-0.03em]">
           The two-minute tour
         </h2>
-        <p className="mt-2 max-w-2xl text-ink-soft">No account needed for the first four steps.</p>
+        <p className="mt-2 max-w-2xl text-ink-soft">No account needed for the first five steps.</p>
         <Suspense fallback={<Tour />}>
           <TourWithLinks />
         </Suspense>
@@ -209,6 +209,12 @@ function steps(s: Stats | null): Step[] {
         : "Repealed directions stay available for earlier dates and are never used after the repeal.",
       href: r ? `/documents/${r.document_id}` : "/coverage",
       cta: "Open the repealed direction",
+    },
+    {
+      title: "Check a policy against every requirement",
+      body: "Paste a policy (or load the example) and see each RBI requirement in force marked covered, partly covered or missing, beside the closest passage. Compared by meaning in memory: never stored, never sent to an AI model.",
+      href: "/gap-check",
+      cta: "Open the gap check",
     },
     {
       title: "Share, follow and track (sign in)",

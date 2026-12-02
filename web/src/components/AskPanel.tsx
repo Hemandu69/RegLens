@@ -331,6 +331,12 @@ export function AskPanel() {
               </button>
             ))}
           </div>
+          <p className="mt-4 text-sm text-ink-soft">
+            Have a whole policy?{" "}
+            <a href="/gap-check" className="font-semibold text-guilloche underline decoration-1 underline-offset-4">
+              Check it against every requirement
+            </a>
+          </p>
         </div>
       </section>
 

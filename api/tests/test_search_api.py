@@ -208,3 +208,18 @@ def test_ask_stream_sends_sources_first_then_the_checked_answer(client: TestClie
         sources = dict(events)["sources"]
         assert names.index("sources") < names.index("answer")
         assert [s["paragraph_id"] for s in sources] == [s["paragraph_id"] for s in final["sources"]]
+
+
+def test_gap_check_validates_and_reports_by_status(client: TestClient) -> None:
+    assert client.post("/gap-check", json={"text": "too short", "topic": "kyc"}).status_code == 422
+    assert client.post("/gap-check", json={"text": "x " * 200, "topic": "gold"}).status_code == 422
+    policy = "Our customer identification records are preserved for five years.\n" * 5
+    res = client.post("/gap-check", json={"text": policy, "topic": "kyc", "business_type": "bank"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body["counts"]) == {"covered", "partly", "missing"}
+    assert body["total"] == sum(body["counts"].values()) == len(body["items"])
+    statuses = [i["status"] for i in body["items"]]
+    assert statuses == sorted(statuses, key=["missing", "partly", "covered"].index)  # gaps first
+    assert policy.strip().splitlines()[0] not in [i["text"] for i in body["items"]]
+    assert client.post("/gap-check/warm", json={"topic": "kyc"}).status_code == 202
