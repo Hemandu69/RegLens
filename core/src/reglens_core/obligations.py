@@ -117,3 +117,72 @@ def applies_clause(business_types: list[str]):  # type: ignore[no-untyped-def]
         func.cardinality(Obligation.applies_to) == 0,
         Obligation.applies_to.overlap(business_types),
     )
+
+
+# Approvals within this many seconds of each other, by the same person, are one batch.
+BATCH_GAP_S = 120
+
+
+def approval_batches(factory: sessionmaker[Session], days: int = 30) -> list[dict[str, object]]:
+    """Recent approvals grouped into batches (one "Select all" is one batch), newest first,
+    so a batch approved by mistake can be found and sent back to review."""
+    from datetime import timedelta
+
+    since = datetime.now(UTC) - timedelta(days=days)
+    with factory() as s:
+        rows = s.execute(
+            select(Obligation.reviewed_at, Obligation.reviewed_by_id)
+            .where(
+                Obligation.status == ReviewStatus.APPROVED.value,
+                Obligation.reviewed_at.is_not(None),
+                Obligation.reviewed_at >= since,
+            )
+            .order_by(Obligation.reviewed_at)
+        ).all()
+    batches: list[dict[str, object]] = []
+    for at, who in rows:
+        last = batches[-1] if batches else None
+        if (
+            last is not None
+            and last["reviewer_id"] == who
+            and (at - last["end"]).total_seconds() <= BATCH_GAP_S  # type: ignore[operator]
+        ):
+            last["end"] = at
+            last["count"] = int(last["count"]) + 1  # type: ignore[call-overload]
+        else:
+            batches.append({"start": at, "end": at, "count": 1, "reviewer_id": who})
+    return list(reversed(batches))
+
+
+def reopen_approved(
+    factory: sessionmaker[Session],
+    start: datetime,
+    end: datetime,
+    expected: int,
+    reviewer_id: UUID | None,
+) -> int:
+    """Send the obligations one person approved between start and end (inclusive) back to the
+    review queue. `expected` is the count the admin saw: if it changed, nothing is reopened."""
+    with factory.begin() as s:
+        obs = s.scalars(
+            select(Obligation)
+            .where(
+                Obligation.status == ReviewStatus.APPROVED.value,
+                Obligation.reviewed_at >= start,
+                Obligation.reviewed_at <= end,
+                Obligation.reviewed_by_id.is_(None)
+                if reviewer_id is None
+                else Obligation.reviewed_by_id == reviewer_id,
+            )
+            .with_for_update()
+        ).all()
+        if len(obs) != expected:
+            raise ObligationReviewError(
+                f"{len(obs)} were approved in that window, not {expected}: reload and check again"
+            )
+        for ob in obs:
+            ob.status = ReviewStatus.PENDING_REVIEW.value
+            ob.review_note = None
+            ob.reviewed_by_id = None
+            ob.reviewed_at = None
+        return len(obs)

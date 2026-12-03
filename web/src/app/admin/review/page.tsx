@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { getSession } from "@/auth";
 import { Seal } from "@/components/Guilloche";
+import { ApprovalBatches, type ApprovalBatch } from "@/components/ApprovalBatches";
 import { ChapterActions, ProgressPanel } from "@/components/ReviewProgress";
 import { AmendmentQueue, DocumentQueue, KeyboardHelp, ObligationQueue } from "@/components/ReviewQueues";
 import { api, ApiError, type Caller } from "@/lib/api";
@@ -116,9 +117,10 @@ async function ObligationTab({
   const q = new URLSearchParams({ offset: String(offset), limit: String(size) });
   if (doc) q.set("document_id", doc);
   if (chapter !== null) q.set("chapter", chapter);
-  const [page, progress] = await Promise.all([
+  const [page, progress, batches] = await Promise.all([
     api<ReviewObligations>(`/admin/review/obligations?${q}`, { caller }),
     api<ReviewProgress[]>("/admin/review/progress", { caller }),
+    api<ApprovalBatch[]>("/admin/review/approvals", { caller }).catch(() => []),
   ]);
   const to = (d: string, c: string | null = null, o = 0) =>
     `/admin/review?tab=obligations${d ? `&doc=${d}` : ""}${d && c !== null ? `&chapter=${encodeURIComponent(c)}` : ""}${o ? `&offset=${o}` : ""}`;
@@ -126,6 +128,7 @@ async function ObligationTab({
   return (
     <section className="mt-6" aria-label="Obligations waiting for review">
       <ProgressPanel docs={progress} doc={doc} chapter={chapter} />
+      <ApprovalBatches batches={batches} />
       <KeyboardHelp />
       {doc && chapter !== null && page.total > 0 && (
         <ChapterActions documentId={Number(doc)} chapter={chapter} count={page.total} />

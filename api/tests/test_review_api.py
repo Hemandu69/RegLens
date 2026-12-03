@@ -236,3 +236,33 @@ def test_select_all_decides_every_page_of_the_filter_with_the_count_seen(world: 
         "/admin/review/obligations", params={"document_id": world.doc}, headers=h
     ).json()
     assert after["total"] == 0
+
+
+def test_an_approval_batch_can_be_sent_back_to_review(world: World) -> None:
+    h = headers(world.admin)
+    approve = {"document_id": world.doc, "decision": "approve", "expected": 3}
+    assert world.client.post(
+        "/admin/review/obligations/matching", json=approve, headers=h
+    ).json() == {"done": 3}
+    batches = [
+        b for b in world.client.get("/admin/review/approvals", headers=h).json()
+        if b["reviewer_id"] == world.admin
+    ]  # fmt: skip
+    assert len(batches) == 1 and batches[0]["count"] == 3
+    b = batches[0]
+    assert b["reviewer"].startswith("admin-")
+    body = {"start": b["start"], "end": b["end"], "reviewer_id": b["reviewer_id"], "expected": 2}
+    res = world.client.post("/admin/review/approvals/reopen", json=body, headers=h)
+    assert res.status_code == 409  # the admin saw 2, the batch has 3: nothing reopened
+    res = world.client.post(
+        "/admin/review/approvals/reopen", json={**body, "expected": 3}, headers=headers(world.other)
+    )
+    assert res.status_code == 403
+    res = world.client.post(
+        "/admin/review/approvals/reopen", json={**body, "expected": 3}, headers=h
+    )
+    assert res.json() == {"done": 3}
+    waiting = world.client.get(
+        "/admin/review/obligations", params={"document_id": world.doc}, headers=h
+    ).json()
+    assert waiting["total"] == 3

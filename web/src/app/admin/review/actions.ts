@@ -68,6 +68,11 @@ export async function decideAllMatching(
   return call("/admin/review/obligations/matching", { ...filter, decision, expected, note: note || null });
 }
 
+/** Send one approval batch back to the review queue. `expected` is the count the admin saw. */
+export async function reopenBatch(batch: { start: string; end: string; reviewer_id: string | null }, expected: number): Promise<Result> {
+  return call("/admin/review/approvals/reopen", { ...batch, expected });
+}
+
 export async function decideChapter(
   documentId: number,
   chapter: string,

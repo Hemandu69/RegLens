@@ -7,6 +7,8 @@ approves it (hard rule 3). This is the browser version of `reglens-ingest review
 - POST /admin/review/obligations/{id}            approve | reject | edit
 - POST /admin/review/obligations/bulk            approve or reject many at once
 - POST /admin/review/obligations/matching        everything the queue shows for a filter
+- GET  /admin/review/approvals                   recent approval batches
+- POST /admin/review/approvals/reopen            send one batch back to review
 - GET  /admin/review/amendments?status=
 - POST /admin/review/amendments/{id}             approve | reject | edit
 - GET  /admin/review/documents                   which businesses each document binds
@@ -17,7 +19,7 @@ away so search never lags behind a reviewer's decision.
 """
 
 import logging
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -35,7 +37,7 @@ from reglens_core.amendments import approve as am_approve
 from reglens_core.amendments import edit as am_edit
 from reglens_core.amendments import reject as am_reject
 from reglens_core.db.in_force import document_in_force
-from reglens_core.db.models import Amendment, Document, Obligation, Paragraph
+from reglens_core.db.models import Amendment, Document, Obligation, Paragraph, User
 from reglens_core.db.vocab import BusinessType, ReviewStatus
 from reglens_core.watch import send_change_alerts
 
@@ -86,6 +88,15 @@ class MatchingDecision(BaseModel):
     decision: Literal["approve", "reject"]
     expected: int = Field(ge=1, le=5000)
     note: str | None = Field(default=None, max_length=1000)
+
+
+class Reopen(BaseModel):
+    """Send one approval batch back to review. `expected` is the count the admin saw."""
+
+    start: datetime
+    end: datetime
+    reviewer_id: UUID | None
+    expected: int = Field(ge=1, le=5000)
 
 
 def _chapter():  # type: ignore[no-untyped-def]
@@ -285,6 +296,35 @@ def build(get_factory, get_embedder) -> APIRouter:  # type: ignore[no-untyped-de
             "all matching (document %s, chapter %r): %s %d",
             body.document_id, body.chapter, body.decision, done,
         )  # fmt: skip
+        return {"done": done}
+
+    @router.get("/approvals")
+    def approvals(_: Admin, factory: Factory) -> list[dict[str, Any]]:
+        """Approval batches from the last 30 days, newest first."""
+        batches = ob_review.approval_batches(factory)
+        ids = {b["reviewer_id"] for b in batches if b["reviewer_id"]}
+        with factory() as s:
+            emails = dict(s.execute(select(User.id, User.email).where(User.id.in_(ids))).all())
+        return [
+            {
+                "start": b["start"],
+                "end": b["end"],
+                "count": b["count"],
+                "reviewer_id": b["reviewer_id"],
+                "reviewer": emails.get(b["reviewer_id"]),  # type: ignore[arg-type]
+            }
+            for b in batches
+        ]
+
+    @router.post("/approvals/reopen")
+    def reopen(body: Reopen, reviewer: Admin, factory: Factory) -> dict[str, int]:
+        try:
+            done = ob_review.reopen_approved(
+                factory, body.start, body.end, body.expected, body.reviewer_id
+            )
+        except ob_review.ObligationReviewError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        log.info("reopened %d approvals (%s to %s) by %s", done, body.start, body.end, reviewer)
         return {"done": done}
 
     @router.get("/progress")
