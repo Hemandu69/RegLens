@@ -7,6 +7,8 @@
                                      [--deadline-date YYYY-MM-DD] [--applies-to a,b]
   reglens-ingest obligations approve ID [ID ...] [--note N]
   reglens-ingest obligations reject ID --note N
+  reglens-ingest obligations triage [--apply --reviewer EMAIL] [--report PATH]
+                                     rule check of the whole queue (dry run by default)
 
 Only approved obligations reach organisations' trackers.
 """
@@ -46,6 +48,10 @@ def add_commands(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-
     rj = ob_sub.add_parser("reject")
     rj.add_argument("id", type=int)
     rj.add_argument("--note", required=True)
+    tr = ob_sub.add_parser("triage", help="rule check of the whole queue (dry run by default)")
+    tr.add_argument("--apply", action="store_true", help="approve and reject as planned")
+    tr.add_argument("--reviewer", help="email of the admin the decisions are recorded under")
+    tr.add_argument("--report", default="data/triage/report.md")
 
 
 def _line(o: Obligation, para_no: str) -> str:
@@ -116,7 +122,57 @@ def run(args: argparse.Namespace, factory: sessionmaker[Session]) -> int:
         elif args.ob_cmd == "reject":
             reject(factory, args.id, args.note)
             print(f"[{args.id}] rejected")
+        elif args.ob_cmd == "triage":
+            return _triage(args, factory)
     except ObligationReviewError as exc:
         print(f"Not done: {exc}")
         return 1
+    return 0
+
+
+def _triage(args: argparse.Namespace, factory: sessionmaker[Session]) -> int:
+    from collections import Counter
+    from pathlib import Path
+
+    from sqlalchemy import func, select
+
+    from reglens_core import triage
+    from reglens_core.db.models import User
+
+    decisions = triage.plan(factory)
+    counts = Counter(str(d["decision"]) for d in decisions)
+    report = Path(args.report)
+    report.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"# Rule check of {len(decisions)} waiting obligations", ""]
+    lines += [f"- {k}: {counts.get(k, 0)}" for k in ("approve", "reject", "leave")]
+    for kind in ("reject", "leave", "approve"):
+        lines += ["", f"## {kind} ({counts.get(kind, 0)})", ""]
+        for d in decisions:
+            if d["decision"] == kind:
+                text = " ".join(str(d["action"]).split())[:300]
+                lines.append(f"- [{d['id']}] {d['document']} para {d['para_no']}: {text}")
+                lines.append(f"  _{d['reason']}_")
+    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(
+        f"{len(decisions)} waiting: {counts.get('approve', 0)} approve, "
+        f"{counts.get('reject', 0)} reject, {counts.get('leave', 0)} left for a person"
+    )
+    print(f"Every decision and its reason: {report}")
+    if not args.apply:
+        print("Dry run: nothing changed. Add --apply --reviewer EMAIL to decide.")
+        return 0
+    if not args.reviewer:
+        print("Not done: --apply needs --reviewer EMAIL (an admin's account).")
+        return 1
+    with factory() as s:
+        reviewer = s.scalar(select(User.id).where(func.lower(User.email) == args.reviewer.lower()))
+    if reviewer is None:
+        print(f"Not done: no account for {args.reviewer}. Sign in to RegLens once first.")
+        return 1
+    done = triage.apply(factory, decisions, reviewer)
+    print(
+        f"Approved {done['approve']}, rejected {done['reject']}, left {done['leave']} for a person"
+        f" ({done['skipped']} already decided elsewhere)."
+    )
+    print("Undo a batch from /admin/review > Recent approvals.")
     return 0
