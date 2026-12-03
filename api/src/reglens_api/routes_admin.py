@@ -175,14 +175,20 @@ def build(get_session) -> APIRouter:  # type: ignore[no-untyped-def]
             },
             "failures": [_job(j) for j in failures],
             "review": {
+                # Same counts as the review queue: repealed directions don't wait for review.
                 "amendments": s.scalar(
-                    select(func.count(Amendment.id)).where(
-                        Amendment.status == ReviewStatus.PENDING_REVIEW.value
+                    select(func.count(Amendment.id))
+                    .outerjoin(Document, Document.id == Amendment.target_document_id)
+                    .where(
+                        Amendment.status == ReviewStatus.PENDING_REVIEW.value, document_in_force()
                     )
                 ),
                 "obligations": s.scalar(
-                    select(func.count(Obligation.id)).where(
-                        Obligation.status == ReviewStatus.PENDING_REVIEW.value
+                    select(func.count(Obligation.id))
+                    .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
+                    .join(Document, Document.id == Paragraph.document_id)
+                    .where(
+                        Obligation.status == ReviewStatus.PENDING_REVIEW.value, document_in_force()
                     )
                 ),
                 "obligations_approved": s.scalar(

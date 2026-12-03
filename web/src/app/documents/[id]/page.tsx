@@ -11,6 +11,7 @@ import { ScrollToTarget } from "@/components/ScrollToTarget";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, inForce, shortTitle, todayIso } from "@/lib/format";
 import type { DocumentOut, History, Paragraph, Watch } from "@/lib/types";
+import { externalHref } from "@/lib/url";
 
 export default function DocumentPage({ params, searchParams }: PageProps<"/documents/[id]">) {
   return (
@@ -115,7 +116,7 @@ async function DocumentView({
         <div className="ml-auto flex flex-wrap items-center gap-4">
           <FollowButton documentId={d.id} paraNo="" watchId={followed.get("") ?? null} signedIn={Boolean(caller)} label="this direction" />
         <a
-          href={d.url}
+          href={externalHref(d.url)}
           target="_blank"
           rel="noreferrer"
           className="text-sm font-medium text-guilloche underline decoration-1 underline-offset-4"
@@ -294,7 +295,7 @@ function VersionHistory({
                 {c.source && (
                   <span className="block text-ink-soft">
                     {c.source_url ? (
-                      <a href={c.source_url} target="_blank" rel="noreferrer" className="underline decoration-1 underline-offset-2">
+                      <a href={externalHref(c.source_url)} target="_blank" rel="noreferrer" className="underline decoration-1 underline-offset-2">
                         {c.source}
                       </a>
                     ) : (

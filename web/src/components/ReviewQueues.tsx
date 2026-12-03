@@ -13,6 +13,7 @@ import {
 } from "@/app/admin/review/actions";
 import { formatDate } from "@/lib/format";
 import { BUSINESS_TYPES, type ReviewAmendment, type ReviewDocument, type ReviewObligation } from "@/lib/types";
+import { externalHref } from "@/lib/url";
 
 const cleanNo = (n: string) => n.replace(/#\d+$/, "");
 
@@ -380,7 +381,7 @@ function AmendmentCard({ item }: { item: ReviewAmendment }) {
           Reject
         </button>
         {item.source_url && (
-          <a href={item.source_url} target="_blank" rel="noopener" className="text-sm text-guilloche underline decoration-1 underline-offset-4">
+          <a href={externalHref(item.source_url)} target="_blank" rel="noopener" className="text-sm text-guilloche underline decoration-1 underline-offset-4">
             Open the circular
           </a>
         )}
@@ -417,7 +418,7 @@ function DocumentRow({ item }: { item: ReviewDocument }) {
   return (
     <li className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
       <div className="min-w-0">
-        <a href={item.url} target="_blank" rel="noopener" className="font-semibold text-ink underline decoration-ink/20 underline-offset-4">
+        <a href={externalHref(item.url)} target="_blank" rel="noopener" className="font-semibold text-ink underline decoration-ink/20 underline-offset-4">
           {item.title.replace(/\s*\(\s*Updated.*$/i, "")}
         </a>
         <p className="figures mt-0.5 text-xs text-ink-faint">

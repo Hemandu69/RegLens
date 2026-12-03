@@ -22,9 +22,19 @@ APP_ROLE = "reglens_app"
 
 
 def make_engine(url: str | None = None) -> Engine:
-    # connect_timeout: fail in seconds, not hang, when the database is down.
+    # connect_timeout: fail in seconds, not hang, when the database is down. Keepalives stop
+    # a hosted database's proxy dropping a connection that waits idle through a long job
+    # (the worker's advisory-lock connection).
     return create_engine(
-        url or settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 10}
+        url or settings.database_url,
+        pool_pre_ping=True,
+        connect_args={
+            "connect_timeout": 10,
+            "keepalives": 1,
+            "keepalives_idle": 60,
+            "keepalives_interval": 15,
+            "keepalives_count": 4,
+        },
     )
 
 

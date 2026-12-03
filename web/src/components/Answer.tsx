@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LensMascot } from "@/components/Illustrations";
 import { formatDate, inForce, shortTitle, todayIso } from "@/lib/format";
 import type { AskResult, Source } from "@/lib/types";
+import { externalHref } from "@/lib/url";
 
 const STAMP: Record<AskResult["status"], { text: string; tone: string }> = {
   answered: { text: "Cited", tone: "text-stamp" },
@@ -179,7 +180,7 @@ function SourceItem({ source: s, asOf, cited, active }: { source: Source; asOf: 
         <Link href={`/documents/${s.document_id}?${params}`} className="font-medium text-guilloche underline decoration-1 underline-offset-4">
           Read it in the document
         </Link>
-        <a href={s.document_url} target="_blank" rel="noreferrer" className="text-ink-soft underline decoration-1 underline-offset-4 hover:text-ink">
+        <a href={externalHref(s.document_url)} target="_blank" rel="noreferrer" className="text-ink-soft underline decoration-1 underline-offset-4 hover:text-ink">
           Official page on rbi.org.in
         </a>
       </div>

@@ -1,6 +1,7 @@
 import json
 import logging
 import queue
+import re
 import threading
 from datetime import date
 from functools import lru_cache
@@ -51,6 +52,22 @@ from reglens_core.retrieval import (
 )
 
 DISCLAIMER = "RegLens is a research assistant, not legal advice."
+
+
+class RedactTokens(logging.Filter):
+    """Calendar feed and share links carry their secret in the path: keep them out of the
+    host's access log (anyone who can read the logs could otherwise use them)."""
+
+    PATH = re.compile(r"^(/(?:calendar|shared)/)[^/?\s]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = (*args[:2], self.PATH.sub(r"\1[redacted]", args[2]), *args[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(RedactTokens())
 
 # The interactive docs map every endpoint: local development only (API_DOCS=true).
 log = logging.getLogger("reglens.api")

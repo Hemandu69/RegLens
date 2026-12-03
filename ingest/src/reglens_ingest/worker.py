@@ -137,7 +137,13 @@ def run_job(factory: sessionmaker[Session], name: str) -> bool:
             status, error = JobStatus.FAILED, f"{exc.__class__.__name__}: {exc}"[:2000]
             log.error("%s job failed\n%s", name, traceback.format_exc())
         finally:
-            lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCKS[name]})
+            # If the connection dropped during a long job, the lock went with it: the run's
+            # outcome must still be recorded below.
+            try:
+                lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCKS[name]})
+            except Exception as exc:  # noqa: BLE001
+                log.warning("%s lock connection lost (%s); the lock was released with it",
+                            name, exc.__class__.__name__)  # fmt: skip
     with factory.begin() as s:
         s.add(
             Job(

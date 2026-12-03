@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { BUSINESS_TYPES, type BusinessType } from "@/lib/types";
 import { DigestSignup } from "@/components/DigestSignup";
+import { externalHref } from "@/lib/url";
 
 export const metadata: Metadata = { title: "This week" };
 
@@ -302,7 +303,7 @@ function DocItem({ doc }: { doc: Doc }) {
   return (
     <li>
       <a
-        href={doc.url}
+        href={externalHref(doc.url)}
         className="reading text-ink underline decoration-ink/25 underline-offset-4 hover:decoration-ink"
         rel="noopener"
       >
