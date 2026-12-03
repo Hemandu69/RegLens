@@ -23,7 +23,8 @@ _I = re.IGNORECASE
 
 APPLIES = re.compile(
     r"\b(these|this|the) (master )?directions? (shall|will|would) (be )?appl(y|icable)\b"
-    r"|^(these|this) directions? (are|is) applicable\b",
+    r"|^(these|this) directions? (are|is) applicable\b"
+    r"|\bshall be considered as (REs?|regulated entit)",
     _I,
 )
 # A duty stated before any permission: "Issuer shall introduce a system ... permitted only by".
@@ -48,7 +49,7 @@ REPEAL = re.compile(
 DEFINITION = re.compile(
     r"^[^.;]{0,100}[\"“”'’]\s*(shall )?(means?|includes?)\b|\bshall mean\b"
     r"|\bshall have the (same )?meanings?\b|\bunless the context otherwise requires\b"
-    r"|\bis defined as\b",
+    r"|\bis defined as\b|\bshall be as defined\b|\bunder the term\b|\bfollowing definitions\b",
     _I,
 )
 INTERPRETATION = re.compile(
@@ -65,7 +66,7 @@ PERMISSION = re.compile(
 # A permission with limits or conditions attached is really a limit: leave it to a person.
 CONDITIONS = re.compile(
     r"\bsubject to\b|\blimit|\bnot exceed|\bup ?to\b|\bonly\b|\bmaximum\b|\bminimum\b"
-    r"|\bcondition|\bprovided that\b|\bwithin\b|\bafter (obtaining|completing)\b",
+    r"|\bcondition|\bprovided (that|it)\b|\bwithin\b|\bafter (obtaining|completing)\b",
     _I,
 )
 PROHIBITION = re.compile(r"\b(shall|will|must|may) not\b|\bnot be permitted\b|\bno further\b", _I)
@@ -101,7 +102,11 @@ IMPERATIVE = re.compile(
 )
 
 
+_LABEL = re.compile(r"^(explanation|note|illustration)\s*(\(?\d+\)?)?\s*[:\-–]\s*", _I)
+
+
 def _first_sentence(text: str) -> str:
+    text = _LABEL.sub("", text)  # "Explanation: X shall be ..." is about X
     return re.split(r"(?<=[.;:])\s+(?=[A-Z(])", text, maxsplit=1)[0]
 
 
@@ -117,14 +122,17 @@ def classify(action: str) -> tuple[Decision, str]:
         return "reject", "commencement or title clause, not a duty"
     if REPEAL.search(first):
         return "reject", "repeal or saving clause, not a duty"
-    if DEFINITION.search(first):
+    definition = DEFINITION.search(first)
+    duty_first = _DUTY_VERB.search(first)
+    prohibition = PROHIBITION.search(first)
+    # "X shall not be related parties, where "related party" means": the duty comes first.
+    if definition and not (prohibition and prohibition.start() < definition.end()):
         return "reject", "a definition, not a duty"
     if INTERPRETATION.search(first):
         return "reject", "a rule of interpretation, not a duty"
     if EXEMPTION.search(first) and not PROHIBITION.search(first):
         return "reject", "an exemption, not a duty"
     perm = PERMISSION.search(first)
-    duty_first = _DUTY_VERB.search(first)
     if (
         perm
         and not PROHIBITION.search(first)
@@ -141,36 +149,55 @@ def classify(action: str) -> tuple[Decision, str]:
     return "leave", "no clear duty or non-duty wording: needs a person"
 
 
-def plan(factory) -> list[dict[str, object]]:  # type: ignore[no-untyped-def]
+RULE_NOTE = "Rule check: "
+
+
+def plan(factory, recheck: bool = False) -> list[dict[str, object]]:  # type: ignore[no-untyped-def]
     """Every obligation waiting for review in a direction in force, in document and paragraph
-    order, with the rule decision and its reason."""
+    order, with the rule decision and its reason.
+
+    With recheck, instead: obligations an earlier rule check decided (review note "Rule
+    check: ...") whose decision the current rules would change. Decisions a person made
+    are never touched."""
     from sqlalchemy import select
 
     from reglens_core.db.in_force import document_in_force
     from reglens_core.db.models import Document, Obligation, Paragraph
     from reglens_core.db.vocab import ReviewStatus
 
+    if recheck:
+        where = Obligation.status.in_(
+            [ReviewStatus.APPROVED.value, ReviewStatus.REJECTED.value]
+        ) & Obligation.review_note.startswith(RULE_NOTE)
+    else:
+        where = Obligation.status == ReviewStatus.PENDING_REVIEW.value
     with factory() as s:
         rows = s.execute(
-            select(Obligation.id, Obligation.action, Paragraph.para_no, Document.id, Document.title)
+            select(Obligation.id, Obligation.action, Obligation.status, Paragraph.para_no,
+                   Document.id, Document.title)
             .join(Paragraph, Paragraph.id == Obligation.paragraph_id)
             .join(Document, Document.id == Paragraph.document_id)
-            .where(Obligation.status == ReviewStatus.PENDING_REVIEW.value, document_in_force())
+            .where(where, document_in_force())
             .order_by(Document.id, Paragraph.position, Obligation.id)
-        ).all()
+        ).all()  # fmt: skip
+    was = {ReviewStatus.APPROVED.value: "approve", ReviewStatus.REJECTED.value: "reject"}
     out = []
-    for oid, action, para_no, doc_id, title in rows:
+    for oid, action, status, para_no, doc_id, title in rows:
         decision, reason = classify(action)
+        if recheck and was.get(status) == decision:
+            continue
         out.append(
             {"id": oid, "document_id": doc_id, "document": title, "para_no": para_no,
-             "action": action, "decision": decision, "reason": reason}
+             "action": action, "decision": decision, "reason": reason, "status": status}
         )  # fmt: skip
     return out
 
 
 def apply(factory, decisions: list[dict[str, object]], reviewer_id) -> dict[str, int]:  # type: ignore[no-untyped-def]
-    """Approve and reject as planned, one transaction per direction, in plan order. Only
-    obligations still waiting are touched; "leave" ones stay in the queue."""
+    """Decide as planned, one transaction per direction, in plan order. An obligation is
+    changed only if its status is still the one planned from, so a person's decision made in
+    the meantime wins. "leave" keeps a waiting one in the queue, and sends a rechecked one
+    back to it."""
     from datetime import UTC, datetime
 
     from sqlalchemy import select
@@ -179,13 +206,17 @@ def apply(factory, decisions: list[dict[str, object]], reviewer_id) -> dict[str,
     from reglens_core.db.vocab import ReviewStatus
 
     counts = {"approve": 0, "reject": 0, "leave": 0, "skipped": 0}
-    status = {"approve": ReviewStatus.APPROVED.value, "reject": ReviewStatus.REJECTED.value}
+    status = {
+        "approve": ReviewStatus.APPROVED.value,
+        "reject": ReviewStatus.REJECTED.value,
+        "leave": ReviewStatus.PENDING_REVIEW.value,
+    }
     by_doc: dict[object, list[dict[str, object]]] = {}
     for d in decisions:
         by_doc.setdefault(d["document_id"], []).append(d)
     for items in by_doc.values():
         with factory.begin() as s:
-            ids = [d["id"] for d in items if d["decision"] != "leave"]
+            ids = [d["id"] for d in items]
             obs = {
                 o.id: o
                 for o in s.scalars(
@@ -193,16 +224,21 @@ def apply(factory, decisions: list[dict[str, object]], reviewer_id) -> dict[str,
                 )
             }
             for d in items:
-                if d["decision"] == "leave":
-                    counts["leave"] += 1
-                    continue
+                kind = str(d["decision"])
                 o = obs.get(d["id"])  # type: ignore[arg-type]
-                if o is None or o.status != ReviewStatus.PENDING_REVIEW.value:
+                if o is None or o.status != d.get("status", ReviewStatus.PENDING_REVIEW.value):
                     counts["skipped"] += 1
                     continue
-                o.status = status[str(d["decision"])]
-                o.review_note = f"Rule check: {d['reason']}"
-                o.reviewed_by_id = reviewer_id
-                o.reviewed_at = datetime.now(UTC)
-                counts[str(d["decision"])] += 1
+                counts[kind] += 1
+                if o.status == status[kind]:
+                    continue  # left waiting
+                o.status = status[kind]
+                if kind == "leave":  # back to the queue, undecided
+                    o.review_note = None
+                    o.reviewed_by_id = None
+                    o.reviewed_at = None
+                else:
+                    o.review_note = f"{RULE_NOTE}{d['reason']}"
+                    o.reviewed_by_id = reviewer_id
+                    o.reviewed_at = datetime.now(UTC)
     return counts

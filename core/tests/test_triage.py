@@ -19,6 +19,9 @@ DUTIES = [
     "Provisions of PMLA, 2002 and Rules framed thereunder shall be applicable to PPI issuer.",
     "The borrower shall be given an explicit option to exit a digital loan during a cooling-off "
     "period. The period shall be determined by the Board of the RE.",
+    'The acquiring company and the target company shall not be related parties, where "related '
+    'party" means:',
+    "Note: (1) The payment towards service charges shall be at pre-determined rates.",
 ]
 
 NOT_DUTIES = [
@@ -33,6 +36,22 @@ NOT_DUTIES = [
     ("PPI issuer shall be permitted to co-brand such instruments.", "permission"),
     ("PPI-MTS shall remain exempted from interoperability.", "exemption"),
     ("The above instructions shall be without derogation to any other law.", "interpretation"),
+    ("For the purpose of this MD, the following definitions shall be applicable:", "definition"),
+    (
+        "Explanation: Unregistered trusts / partnership firms shall be included under the term "
+        "'unincorporated association'.",
+        "definition",
+    ),
+    (
+        "Explanation: The eligible financial collateral specified herein shall be as defined "
+        "under the Capital Adequacy Directions.",
+        "definition",
+    ),
+    (
+        "Provided that for the purpose of these Directions, the following list of entities shall "
+        "be considered as REs - Commercial Banks;",
+        "apply to",
+    ),
 ]
 
 FOR_A_PERSON = [
@@ -40,6 +59,8 @@ FOR_A_PERSON = [
     "In case of non-bank PPIs, cash withdrawal shall be permitted upto Rs.2,000/- per transaction.",
     "The holders of PPIs shall be permitted to redeem the outstanding balance.",
     "Hold pooled accounts managed by professional intermediaries.",
+    "The bank shall, at their option, not issue UCIC to all walk-in / occasional customers "
+    "provided it is ensured that there is adequate mechanism to identify them.",
 ]
 
 

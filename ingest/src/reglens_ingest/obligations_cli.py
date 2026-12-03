@@ -7,8 +7,10 @@
                                      [--deadline-date YYYY-MM-DD] [--applies-to a,b]
   reglens-ingest obligations approve ID [ID ...] [--note N]
   reglens-ingest obligations reject ID --note N
-  reglens-ingest obligations triage [--apply --reviewer EMAIL] [--report PATH]
-                                     rule check of the whole queue (dry run by default)
+  reglens-ingest obligations triage [--apply --reviewer EMAIL] [--report PATH] [--recheck]
+                                     rule check of the whole queue (dry run by default);
+                                     --recheck: correct earlier rule-check decisions that
+                                     the current rules decide differently
 
 Only approved obligations reach organisations' trackers.
 """
@@ -52,6 +54,9 @@ def add_commands(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-
     tr.add_argument("--apply", action="store_true", help="approve and reject as planned")
     tr.add_argument("--reviewer", help="email of the admin the decisions are recorded under")
     tr.add_argument("--report", default="data/triage/report.md")
+    tr.add_argument(
+        "--recheck", action="store_true", help="correct earlier rule-check decisions instead"
+    )
 
 
 def _line(o: Obligation, para_no: str) -> str:
@@ -139,11 +144,12 @@ def _triage(args: argparse.Namespace, factory: sessionmaker[Session]) -> int:
     from reglens_core import triage
     from reglens_core.db.models import User
 
-    decisions = triage.plan(factory)
+    decisions = triage.plan(factory, recheck=args.recheck)
     counts = Counter(str(d["decision"]) for d in decisions)
     report = Path(args.report)
     report.parent.mkdir(parents=True, exist_ok=True)
-    lines = [f"# Rule check of {len(decisions)} waiting obligations", ""]
+    what = "earlier rule-check decisions to change" if args.recheck else "waiting obligations"
+    lines = [f"# Rule check of {len(decisions)} {what}", ""]
     lines += [f"- {k}: {counts.get(k, 0)}" for k in ("approve", "reject", "leave")]
     for kind in ("reject", "leave", "approve"):
         lines += ["", f"## {kind} ({counts.get(kind, 0)})", ""]
@@ -151,10 +157,11 @@ def _triage(args: argparse.Namespace, factory: sessionmaker[Session]) -> int:
             if d["decision"] == kind:
                 text = " ".join(str(d["action"]).split())[:300]
                 lines.append(f"- [{d['id']}] {d['document']} para {d['para_no']}: {text}")
-                lines.append(f"  _{d['reason']}_")
+                was = f" (was {d['status']})" if args.recheck else ""
+                lines.append(f"  _{d['reason']}_{was}")
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(
-        f"{len(decisions)} waiting: {counts.get('approve', 0)} approve, "
+        f"{len(decisions)} {what}: {counts.get('approve', 0)} approve, "
         f"{counts.get('reject', 0)} reject, {counts.get('leave', 0)} left for a person"
     )
     print(f"Every decision and its reason: {report}")
@@ -171,7 +178,8 @@ def _triage(args: argparse.Namespace, factory: sessionmaker[Session]) -> int:
         return 1
     done = triage.apply(factory, decisions, reviewer)
     print(
-        f"Approved {done['approve']}, rejected {done['reject']}, left {done['leave']} for a person"
+        f"Approved {done['approve']}, rejected {done['reject']}, "
+        f"{'sent back' if args.recheck else 'left'} {done['leave']} for a person"
         f" ({done['skipped']} already decided elsewhere)."
     )
     print("Undo a batch from /admin/review > Recent approvals.")
