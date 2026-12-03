@@ -572,7 +572,7 @@ const ANSWER_FLOW: [string, string][] = [
 const CHANGE_FLOW: [string, string][] = [
   ["RBI publishes", "The daily job reads RBI’s notification feeds politely (robots.txt, 3 seconds apart) and downloads new circulars."],
   ["Parse and link", "The circular is split into paragraphs; phrases like “paragraph 38 shall be substituted” are matched to the paragraph they change."],
-  ["A person reviews", "Proposed amendments and obligations wait in a queue. Nothing unreviewed changes a version or reaches a team."],
+  ["Review", "A person approves every amendment. Obligations get a rule check that settles plain duties and non-duties with a recorded reason; borderline ones wait for a person. Nothing undecided changes a version or reaches a team."],
   ["A new version", "Approval writes a new paragraph version with its effective date; the old one stays for questions about earlier dates."],
   ["Teams hear about it", "Followers get one email, trackers flag the row as changed, the digest and RSS feed pick it up."],
 ];
@@ -622,6 +622,11 @@ const DECISIONS = [
     title: "A gap check that never keeps your policy",
     body: "Policies are split into passages, embedded in memory and compared with every requirement in force by cosine similarity; thresholds were set by hand-checking real matches. No LLM, no storage, and requirement vectors are cached as float32 to stay inside 512 MB.",
     path: "core/src/reglens_core/gapcheck.py",
+  },
+  {
+    title: "A rule check for 2,000 extracted obligations",
+    body: "Reviewing every extracted duty by hand didn’t scale, so a rule check approves clear duties (“shall”, “must”, instructions) and rejects scope, definition and permission clauses, recording why. Conditional permissions go to a person. A recheck corrects earlier rule decisions when a rule improves, and never touches a person’s.",
+    path: "core/src/reglens_core/triage.py",
   },
   {
     title: "A chatbot that can’t make things up",

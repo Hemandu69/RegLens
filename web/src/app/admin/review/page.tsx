@@ -22,9 +22,10 @@ export default function ReviewPage({ searchParams }: PageProps<"/admin/review">)
         Review queue
       </h1>
       <p className="mt-3 max-w-[42rem] leading-relaxed text-ink-soft">
-        Nothing RegLens extracts is trusted until a person checks it here. Approved obligations
-        reach every team&rsquo;s tracker; approved amendments change which wording answers use
-        for each date.
+        Nothing RegLens extracts is trusted until it&rsquo;s decided here. A rule check settles
+        plain duties and non-duties, each with its reason in the note; anything borderline waits
+        for a person, and every amendment is approved by one. Approved obligations reach every
+        team&rsquo;s tracker; approved amendments change which wording answers use for each date.
       </p>
       <Suspense
         fallback={

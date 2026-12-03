@@ -98,7 +98,7 @@ export function RecruiterSamples() {
 
         <Sample
           title="The review queue"
-          note="Nothing RegLens extracts is trusted until a person checks it. Progress per direction, a chapter at a time, with keyboard shortcuts; a whole-chapter decision must repeat the count the reviewer saw."
+          note="Nothing RegLens extracts is trusted until it's decided here: a rule check settles plain duties and non-duties with a recorded reason, and borderline ones wait for a person. Progress per direction, a chapter at a time, with keyboard shortcuts; a whole-chapter decision must repeat the count the reviewer saw."
         >
           <div className="rounded-2xl border border-ink/10 bg-paper/60 p-4">
             <ProgressPanel docs={PROGRESS} doc="30" chapter="Chapter III: Digital Lending" />

@@ -75,8 +75,8 @@ async function Board() {
         <div className="mt-12 flex flex-col items-start gap-6 sm:flex-row sm:items-center">
           <TiedFile className="h-36 w-56" />
           <p className="max-w-sm text-ink-soft">
-            No obligations have been approved for your business yet. They appear here once a
-            reviewer checks them.
+            No obligations have been approved for your business yet. They appear here once
+            they&rsquo;re reviewed.
           </p>
         </div>
       ) : (
