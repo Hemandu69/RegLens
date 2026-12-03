@@ -104,6 +104,10 @@ def test_acknowledges_then_posts_the_answer_to_slack_only(client) -> None:  # ty
         body, h = signed({"text": about, "response_url": HOOK})
         reply = c.post("/slack/command", content=body, headers=h).json()["text"]
         assert "Payment aggregators" in reply
+    before = len(posted)
+    body, h = signed({"text": "how do I subscribe to updates?", "response_url": HOOK})
+    reply = c.post("/slack/command", content=body, headers=h).json()["text"]
+    assert "/digest|" in reply and len(posted) == before  # a how-to: no answer pipeline run
 
 
 def test_prefixes_and_urls() -> None:

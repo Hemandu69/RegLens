@@ -19,6 +19,7 @@ type Msg =
   | { role: "you"; text: string }
   | { role: "bot"; kind: "help" | "error" | "note"; text: string }
   | { role: "bot"; kind: "working"; stage: Stage; found: number }
+  | { role: "bot"; kind: "guide"; title: string; text: string; links: [string, string][] }
   | {
       role: "bot";
       kind: "answer";
@@ -35,7 +36,9 @@ const ABOUT =
 const HELP =
   "Ask what the RBI directions say: every line of the answer cites its paragraph, and I say so when the directions don't cover it. " +
   "Try “how long must KYC records be kept?”, or start with nbfc:, bank:, pa: or ppi: to narrow it. " +
-  "Each message is answered on its own, so ask follow-ups in full. Research assistant, not legal advice.";
+  "Each message is answered on its own, so ask follow-ups in full. " +
+  "Ask me how to use RegLens too: “how do I get notified of changes?”, “where is the tracker?”. " +
+  "Research assistant, not legal advice.";
 const EXAMPLES = [
   "How long must KYC records be kept?",
   "nbfc: what is the cooling-off period on a digital loan?",
@@ -115,6 +118,11 @@ export function ChatWidget() {
     if (!text || busy) return;
     setInput("");
     const parsed = parseCommand(text);
+    if (parsed.kind === "guide") {
+      const { title, answer, links } = parsed.topic;
+      setMsgs((m) => [...m, { role: "you", text }, { role: "bot", kind: "guide", title, text: answer, links }]);
+      return;
+    }
     if (parsed.kind !== "ask") {
       setMsgs((m) => [...m, { role: "you", text }, { role: "bot", kind: "help", text: parsed.kind === "about" ? ABOUT : HELP }]);
       return;
@@ -212,6 +220,18 @@ export function ChatWidget() {
                     <Link href={`/?q=${encodeURIComponent(m.question)}`} className="mt-2 inline-block text-xs text-guilloche underline decoration-1 underline-offset-4">
                       Open the full answer with its sources
                     </Link>
+                  </div>
+                ) : m.kind === "guide" ? (
+                  <div className="rounded-2xl rounded-bl-sm border border-rule bg-sheet px-3 py-2.5">
+                    <p className="font-semibold text-ink">{m.title}</p>
+                    <p className="mt-1 whitespace-pre-line text-ink-soft">{m.text}</p>
+                    <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                      {m.links.map(([label, href]) => (
+                        <Link key={href} href={href} className="text-guilloche underline decoration-1 underline-offset-4">
+                          {label}
+                        </Link>
+                      ))}
+                    </p>
                   </div>
                 ) : (
                   <p className={`whitespace-pre-line ${m.kind === "error" ? "text-redtape" : "text-ink-soft"}`}>{m.text}</p>

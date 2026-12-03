@@ -4,10 +4,13 @@
 
   - a leading "/reglens" is dropped, so the Slack habit works everywhere;
   - "nbfc:", "bank:", "pa:" or "ppi:" narrows the business;
-  - greetings and "help" get the help text, and questions about RegLens itself ("what do you
-    cover?") get the coverage list. Neither is an RBI question, so neither is searched or
-    sent to an LLM.
+  - greetings and "help" get the help text, questions about RegLens itself ("what do you
+    cover?") get the coverage list, and how-to questions ("how do I subscribe?") get the
+    matching guide (lib/guide.ts). None is an RBI question, so none is searched or sent to
+    an LLM.
 */
+
+import { findGuide, type GuideTopic } from "./guide";
 
 const PREFIXES: Record<string, string> = {
   bank: "bank",
@@ -38,6 +41,7 @@ export const COVERAGE = [
 export type Command =
   | { kind: "help" }
   | { kind: "about" }
+  | { kind: "guide"; topic: GuideTopic }
   | { kind: "ask"; business: string | null; question: string };
 
 /** "/reglens nbfc: question" -> { kind: "ask", business: "digital_lender", question: "question" }. */
@@ -51,6 +55,8 @@ export function parseCommand(input: string): Command {
     text = m[2].trim();
   }
   if (ABOUT.test(text)) return { kind: "about" };
+  const topic = findGuide(text);
+  if (topic) return { kind: "guide", topic };
   if (text.split(/\s+/).length < 2) return { kind: "help" };
   return { kind: "ask", business, question: text.slice(0, 1000) };
 }

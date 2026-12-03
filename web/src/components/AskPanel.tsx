@@ -8,6 +8,7 @@ import { Seal } from "@/components/Guilloche";
 import { LensMascot, TiedFile } from "@/components/Illustrations";
 import { askStreaming, type Stage } from "@/lib/askStream";
 import { COVERAGE, parseCommand } from "@/lib/command";
+import type { GuideTopic } from "@/lib/guide";
 import { todayIso } from "@/lib/format";
 import { BUSINESS_TYPES, type AskResult, type BusinessType, type Source } from "@/lib/types";
 
@@ -91,7 +92,8 @@ type State =
   | { kind: "asking"; question: string; stage: Stage; sources: Source[] }
   | { kind: "done"; result: AskResult }
   | { kind: "error"; message: string }
-  | { kind: "about" };
+  | { kind: "about" }
+  | { kind: "guide"; topic: GuideTopic };
 
 const noSubscription = () => () => {};
 // A link like /?q=... fills in the question (never sends it: a link mustn't spend quota).
@@ -164,8 +166,13 @@ export function AskPanel() {
 
   async function ask(text: string, businessType: string = business) {
     if (text.trim().length < 3) return;
-    // "/reglens nbfc: …" works here too; questions about RegLens itself get the coverage list.
+    // "/reglens nbfc: …" works here too; questions about RegLens itself get the coverage list,
+    // and how-to questions ("how do I subscribe?") the matching guide.
     const cmd = parseCommand(text);
+    if (cmd.kind === "guide") {
+      setState({ kind: "guide", topic: cmd.topic });
+      return;
+    }
     if (cmd.kind !== "ask") {
       setState({ kind: "about" });
       return;
@@ -328,6 +335,19 @@ export function AskPanel() {
               <Link href="/coverage" className="text-guilloche underline decoration-1 underline-offset-4">
                 See every direction and its dates
               </Link>
+            </p>
+          </div>
+        )}
+        {state.kind === "guide" && (
+          <div role="status" className="max-w-3xl rounded-2xl border border-ink/10 bg-sheet px-6 py-5 text-ink">
+            <p className="font-semibold">{state.topic.title}</p>
+            <p className="mt-2 whitespace-pre-line leading-relaxed text-ink-soft">{state.topic.answer}</p>
+            <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {state.topic.links.map(([label, href]) => (
+                <Link key={href} href={href} className="text-guilloche underline decoration-1 underline-offset-4">
+                  {label}
+                </Link>
+              ))}
             </p>
           </div>
         )}

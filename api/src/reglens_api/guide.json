@@ -1,0 +1,234 @@
+{
+  "_comment": "How-to answers about RegLens itself, for the chat, the ask box and the Slack command. Fixed text, never an LLM. Patterns are regular expressions matched case-insensitively and written so JavaScript and Python read them alike. api/src/reglens_api/guide.json must stay an exact copy (a test checks).",
+  "intent": "^(how|where|can|could|do|does|is|are|what|which|when|why|i|i'd|im|i'm|we|show|take me|open|help|need|want|tell me|keep|stay|get|notify|remind|email|subscribe|unsubscribe|sign|log|export|download|print|share|follow|unfollow|track|invite|add|send|report|contact)\\b|\\b(reglens|this (site|app|website|tool)|on here|in here)\\b",
+  "topics": [
+    {
+      "id": "changes",
+      "pattern": "\\bwhat('s| has| have)? ?(changed|been changed)\\b|\\bwhat('s| is) new\\W*$|\\bwhat('s| is) new (this|last) (week|month)\\b|\\b(latest|recent) (rbi )?(changes|updates|circulars|amendments|notifications)\\b|\\bchanges? (this|last) week\\b|\\bthis week\\b",
+      "title": "What changed recently",
+      "answer": "This week's page lists every RBI change RegLens tracked, after a person has reviewed it: the old wording struck through and the new wording highlighted. Use the arrows there to go back week by week, or filter by your type of business.",
+      "links": [
+        [
+          "This week's changes",
+          "/digest"
+        ]
+      ]
+    },
+    {
+      "id": "digest",
+      "pattern": "\\b(subscribe|subscription|newsletter|digest|unsubscribe|mailing list)\\b|\\bweekly (email|update|summary|mail)\\b|\\bemail (updates|summary|me)\\b",
+      "title": "The weekly digest email",
+      "answer": "Open This week, type your email under \"Get the changes every Monday\", pick your business if you like, and press Sign up. RegLens sends a confirmation link first; nothing arrives until you click it. One email on Mondays lists last week's reviewed RBI changes. To stop, use the unsubscribe link at the bottom of any digest: your address is deleted straight away. No account needed.",
+      "links": [
+        [
+          "Sign up on This week",
+          "/digest"
+        ]
+      ]
+    },
+    {
+      "id": "alerts",
+      "pattern": "\\b(notify|alert|email|tell|remind|ping) (me|us)\\b|\\b(get|receive|turn on|set up|setup|enable|stop|turn off|disable|manage) (email |change )?(notifications?|alerts?|updates|emails)\\b|\\bnotifications? (from|on|in) (reglens|here|this (site|app))\\b|\\bhow (do|can|will) (i|we) (know|hear|find out) when\\b|\\b(email|change) alerts\\b|\\b(get|getting|stay) (notified|alerted|informed|updated|emailed)\\b|\\b(i|we) (be|get) (notified|alerted|informed|emailed)\\b|\\bkeep (me|us) (updated|posted|informed)\\b|\\bstay up to date\\b",
+      "title": "Notifications",
+      "answer": "Two kinds, both email:\n1. Weekly digest: every reviewed change, Mondays. Sign up on This week, no account needed.\n2. Change alerts: sign in, open any direction and press Follow next to a paragraph. When RBI changes that paragraph and the change is approved, you get one email showing the old and new wording.\nSee and remove what you follow on the Following page.",
+      "links": [
+        [
+          "Weekly digest",
+          "/digest"
+        ],
+        [
+          "Browse directions to follow",
+          "/coverage"
+        ],
+        [
+          "Following",
+          "/following"
+        ]
+      ]
+    },
+    {
+      "id": "follow",
+      "pattern": "\\b(follow|following|unfollow|watch|watching|bookmark|save) (a |this |that )?(paragraph|para|clause|direction|rule|section)s?\\b|\\bhow (do i|to|can i) (follow|unfollow)\\b|\\bfollow(ing)? page\\b",
+      "title": "Following paragraphs",
+      "answer": "Sign in, open a direction (from Coverage or any cited answer) and press Follow beside the paragraph you care about. RegLens emails you once when a reviewed change to it is approved. Everything you follow is listed on the Following page, where you can unfollow.",
+      "links": [
+        [
+          "Coverage",
+          "/coverage"
+        ],
+        [
+          "Following",
+          "/following"
+        ]
+      ]
+    },
+    {
+      "id": "export",
+      "pattern": "\\bexport\\b.{0,15}\\b(tracker|obligations|list|data|it|this|report)\\b|\\b(csv|excel|spreadsheet|xlsx)\\b|\\b(download|print|save)\\b.{0,30}\\b(tracker|obligations list|report)\\b|\\bpdf of (the |our )?(tracker|obligations|report)\\b|\\b(our|my) board (report|pack)\\b",
+      "title": "Exporting the tracker",
+      "answer": "On the Tracker, \"Download CSV\" gives every row (status, owner, deadline, paragraph link, notes) for a spreadsheet. \"Report for auditors\" opens a printable obligations report grouped by direction: use \"Print or save as PDF\" there for a board or audit pack.",
+      "links": [
+        [
+          "Tracker",
+          "/tracker"
+        ],
+        [
+          "Obligations report",
+          "/tracker/report"
+        ]
+      ]
+    },
+    {
+      "id": "calendar",
+      "pattern": "\\b(google|outlook|apple|my|our|phone|ical) calendar\\b|\\bics\\b|\\bcalendar (link|feed|app|invite|sync)\\b|\\b(add|put|sync|get|see)\\b.{0,25}\\b(to|in|into|on) (my |our |a )?calendar\\b",
+      "title": "Deadlines in your calendar",
+      "answer": "On the Tracker, open \"Add due dates to your calendar\" and choose Google Calendar, Apple or Outlook (or copy the link). Every obligation your team gives a due date appears there, repeating when the duty recurs, and updates as the team changes them. Notes are never included. Keep the link private: anyone with it can see those deadlines.",
+      "links": [
+        [
+          "Tracker",
+          "/tracker"
+        ]
+      ]
+    },
+    {
+      "id": "tracker",
+      "pattern": "\\btracker\\b|\\btrack (our |my |the )?(obligations|duties|compliance|deadlines)\\b|\\b(assign|set) (an? )?(owner|due date|deadline|status)\\b|\\bcompliance (checklist|tracker|list)\\b|\\bmark (it|an obligation|obligations) (as )?(done|complete)\\b",
+      "title": "The obligations tracker",
+      "answer": "The Tracker lists every reviewed obligation that applies to your type of business, with the paragraph it comes from. Each row can get an owner, a status (to do, in progress, done, not applicable), a due date and notes. It needs an account and an organisation: sign in, then create or join one on the Organisation page. A row is flagged when RBI changes its paragraph, so you know to re-check it.",
+      "links": [
+        [
+          "Tracker",
+          "/tracker"
+        ],
+        [
+          "Organisation",
+          "/org"
+        ]
+      ]
+    },
+    {
+      "id": "org",
+      "pattern": "\\b(my|our|create an?|join an?|new|leave the|switch) organi[sz]ation\\b|\\b(workspace|invite code)\\b|\\b(invite|add) (a |my |our )?(team|colleagues?|members?|people|users?|coworkers?)\\b|\\bjoin (my |our )?(team|company)\\b|\\b(change|set) (my |our |the )?business type\\b",
+      "title": "Your organisation and team",
+      "answer": "Sign in, open Organisation and create one: give its name and what kind of business it is (bank, NBFC or digital lender, payment aggregator, wallet issuer), so the tracker shows the obligations that apply. Share the invite code there with colleagues; they sign in and join with it. Admins can change the business type and make a new invite code.",
+      "links": [
+        [
+          "Organisation",
+          "/org"
+        ]
+      ]
+    },
+    {
+      "id": "signin",
+      "pattern": "\\b(sign ?(in|up|out|on)|log ?(in|out|on)|login|logout)\\b|\\bregister (on|with|for) (reglens|this|the (site|app))\\b|\\b(forgot|reset|change) (my )?password\\b|\\bmy (reglens )?account\\b|\\b(create|make|delete|need) (an? |my )?(reglens )?account (on|for|with|here|to)\\b|\\bdo i need an account\\b",
+      "title": "Signing in",
+      "answer": "Press Sign in at the top right and use Google or GitHub. RegLens keeps no passwords. You don't need an account to ask questions, read directions or get the weekly digest; you do for following paragraphs, the tracker and your organisation's history.",
+      "links": [
+        [
+          "Sign in",
+          "/signin"
+        ]
+      ]
+    },
+    {
+      "id": "gapcheck",
+      "pattern": "\\bgap[- ]?(check|analysis)\\b|\\b(check|compare|review|test|match|upload|paste)\\b.{0,25}\\b(my|our) (own |internal |company'?s? )?(policy|policies|procedure|sop)\\b|\\b(policy|policies) against (the )?(rbi )?(rules|directions|requirements)\\b",
+      "title": "Checking a policy against the rules",
+      "answer": "Open the gap check and paste your policy text (a few paragraphs at least). RegLens compares it with every requirement in force for your business and marks each one covered, partly covered or missing, with the closest passage from your policy and a link to the paragraph. Your policy is never stored and never sent to an LLM. It's a pointer for where to look, not a legal opinion.",
+      "links": [
+        [
+          "Policy gap check",
+          "/gap-check"
+        ]
+      ]
+    },
+    {
+      "id": "share",
+      "pattern": "\\b(share|send|forward) (this|the|my|an|that)? ?(answer|result|link)\\b|\\bshare link\\b|\\b(share|send) (it|this)( with [a-z ]+)?\\W*$",
+      "title": "Sharing an answer",
+      "answer": "Under any answer in the main ask box, press \"Share this answer\". RegLens makes a public link with the question, the answer and the cited paragraphs, and copies it. Anyone with the link can read it, so don't share answers that mention anything confidential.",
+      "links": [
+        [
+          "Ask a question",
+          "/"
+        ]
+      ]
+    },
+    {
+      "id": "history",
+      "pattern": "\\b(history|past|previous|earlier|old|my|our) (questions|answers|searches|chats)\\b|\\bquestions? (i|we) (asked|searched)\\b|\\bsee what (i|we) asked\\b",
+      "title": "Past questions",
+      "answer": "History lists the questions your organisation has asked, with their answers. Only members of your organisation can see it, so sign in and join your organisation first.",
+      "links": [
+        [
+          "History",
+          "/history"
+        ]
+      ]
+    },
+    {
+      "id": "rss",
+      "pattern": "\\brss\\b|\\b(news|atom|rss|xml) ?feed\\b|\\bfeed reader\\b|\\bfeedly\\b",
+      "title": "RSS feed",
+      "answer": "Add /feed.xml to any feed reader (Feedly, Inoreader, Outlook) for the directions RegLens tracks and their reviewed changes.",
+      "links": [
+        [
+          "RSS feed",
+          "/feed.xml"
+        ]
+      ]
+    },
+    {
+      "id": "slack",
+      "pattern": "\\bslack\\b|\\bslash command\\b",
+      "title": "RegLens in Slack",
+      "answer": "Type /reglens followed by your question in Slack, e.g. \"/reglens nbfc: cooling-off period for digital loans\". You get the same cited answer as here. A workspace admin adds the RegLens app first (its manifest is in the RegLens repository under slack/). The same /reglens works in this chat too.",
+      "links": [
+        [
+          "How RegLens is built",
+          "/recruiter"
+        ]
+      ]
+    },
+    {
+      "id": "contact",
+      "pattern": "\\bcontact (you|reglens|the team|support|someone|the (developer|owner|admin|maker))\\b|\\bhow (do i|can i|to) contact\\b|\\b(give|send|leave|share) (some )?feedback\\b|\\breach (you|the team)\\b|\\btalk to (a )?(human|person|someone)\\b|\\breport (a |an )?(bug|problem|issue|error|mistake)\\b|\\b(found|there'?s|there is) (a |an )?(bug|mistake|error) (in|on|with) (reglens|the (site|app|answer)|this|an answer)\\b",
+      "title": "Contact and feedback",
+      "answer": "Use the contact form at the bottom of the home page: say what you saw and, for a wrong answer, paste the question. Messages reach the person who runs RegLens.",
+      "links": [
+        [
+          "Contact form (home page)",
+          "/#contact"
+        ]
+      ]
+    },
+    {
+      "id": "read",
+      "pattern": "\\b(read|see|open|browse|find|view|list) (the |a |all )?(full |complete |official |original )?(text|wording|directions?|circulars?|master directions?|documents?|source)\\b",
+      "title": "Reading the directions",
+      "answer": "Coverage lists every direction RegLens tracks. Open one to read it paragraph by paragraph, see each paragraph's earlier wording and when it changed, and jump to the official text on rbi.org.in. Every cited answer links straight to its paragraph too.",
+      "links": [
+        [
+          "Coverage",
+          "/coverage"
+        ]
+      ]
+    },
+    {
+      "id": "usage",
+      "pattern": "\\bhow (do i|to|can i|should i) (use|ask|search)( (reglens|this|it|the (site|chat|bot|app|tool)))?\\W*$|\\bhow (do i|to|can i) use (reglens|this|the (site|chat|bot|app|tool))\\b|\\bhow does (this|it|reglens|the (chat|bot|site|app)) work\\b|\\bget(ting)? started\\b|\\bwhat can (you|i|reglens) do\\b|\\b(tips|tutorial|walkthrough)\\b|\\bhow (do|should) i ask\\b",
+      "title": "How to use RegLens",
+      "answer": "Ask a plain question about an RBI rule, e.g. \"When must KYC be updated for high-risk customers?\". Every sentence of the answer cites the paragraph it comes from; if the rules RegLens covers don't answer it, it says so instead of guessing. Start with \"nbfc:\", \"bank:\", \"pa:\" or \"ppi:\" to narrow to your business, and set \"Rules in force on\" in the main ask box to see the rules as they stood on a past date. Ask how to subscribe, follow a paragraph, use the tracker or invite your team, and I'll point you there.",
+      "links": [
+        [
+          "Ask a question",
+          "/"
+        ],
+        [
+          "Coverage",
+          "/coverage"
+        ]
+      ]
+    }
+  ]
+}

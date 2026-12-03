@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
+from reglens_api import guide
 from reglens_api.notify import site
 from reglens_api.ratelimit import ask_limiter
 from reglens_core.answering import answer_question
@@ -54,7 +55,8 @@ HELP = (
     "• `/reglens nbfc: what is the cooling-off period on a digital loan?` "
     "(also `bank:`, `pa:`, `ppi:`)\n"
     "Covers KYC, digital lending, payment aggregators, prepaid instruments, fair conduct, "
-    "outsourcing and fraud risk. A research assistant, not legal advice."
+    "outsourcing and fraud risk. Ask how to use RegLens too, e.g. "
+    "`/reglens how do I subscribe?`. A research assistant, not legal advice."
 )
 
 
@@ -230,6 +232,8 @@ def build(get_factory, get_embedder, get_reranker, get_provider, get_cache) -> A
         business, question = parse(text)
         if ABOUT.match(question):
             return {"response_type": "ephemeral", "text": COVERAGE}
+        if topic := guide.find(question):  # "how do I subscribe?": about RegLens, not RBI
+            return {"response_type": "ephemeral", "text": guide.as_text(topic, site())}
         if len(question.split()) < 2:
             return {"response_type": "ephemeral", "text": HELP}
         who = f"slack:{form.get('team_id', '?')}:{form.get('user_id', '?')}"
